@@ -20,7 +20,7 @@ Open [Solar Wake](http://127.0.0.1:8765/) and press Enter. See the
 [flight guide](../FLIGHT_GUIDE.md) for controls. Use P to pause, since
 Escape can also exit browser fullscreen. The browser keeps scores, settings
 and pilot progress in local storage for each site and browser profile.
-Quitting ends the session. Reload the tab to play again.
+Return to the main menu from pause, or close the tab to quit.
 
 The game keeps the 120 Hz simulation, reflections, bloom and other shader
 effects. During flight it lowers internal scene resolution when frames

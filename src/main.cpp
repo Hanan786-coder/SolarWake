@@ -1,5 +1,6 @@
 // Solar Wake | C++17, OpenGL 3.3 core, GLFW. See README for controls.
 #include <ctime>
+#include <iterator>
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #define GLFW_INCLUDE_NONE
@@ -650,9 +651,17 @@ enum Action {GARAGE,LOG,MODEL,PAINT,TRAIL,UPGRADE,FLY,COURSE,DIFFICULTY,SETTINGS
 struct Item {Action action;const char* text;};
 const Item homeRows[]={{FLY,"START FLIGHT"},{COURSE,"MODE"},{DIFFICULTY,"DIFFICULTY"},
                        {GARAGE,"HANGAR"},{LOG,"PILOT LOG"},
-                       {SETTINGS,"SETTINGS"},{GUIDE,"CONTROLS"},{QUIT,"QUIT GAME"}};
+                       {SETTINGS,"SETTINGS"},{GUIDE,"CONTROLS"},
+#ifndef __EMSCRIPTEN__
+                        {QUIT,"QUIT GAME"},
+#endif
+};
 const Item pauseRows[]={{RESUME,"RESUME"},{RESTART,"RESTART"},{SETTINGS,"SETTINGS"},
-                        {GUIDE,"CONTROLS"},{HOME,"MAIN MENU"},{QUIT,"QUIT GAME"}};
+                        {GUIDE,"CONTROLS"},{HOME,"MAIN MENU"},
+#ifndef __EMSCRIPTEN__
+                        {QUIT,"QUIT GAME"},
+#endif
+};
 const Item optionRows[]={{VOLUME,"SOUND"},{PACE,"SPEED"},{BRIGHTNESS,"BRIGHTNESS"},
                          {FULLSCREEN,"FULLSCREEN"},{DEFAULTS,"RESTORE DEFAULTS"},{BACK,"BACK"}};
 const Item resultRows[]={{NEXT,"NEXT LEVEL"},{RESTART,"RETRY"},{HOME,"MAIN MENU"}};
@@ -669,9 +678,10 @@ const Item* rows(){
 int rowCount(){
     if(nav.page==HELP||nav.page==LOGBOOK)return 1;
     if(nav.page==HANGAR)return 5;
-    if(game.mode==TITLE&&nav.page==ROOT)return 8;
+    if(nav.page==OPTIONS)return std::size(optionRows);
+    if(game.mode==TITLE)return std::size(homeRows);
     if(game.mode==RESULT)return nextLevel()?3:2;
-    return 6;
+    return std::size(pauseRows);
 }
 bool adjustable(Action a){
     return a==MODEL||a==PAINT||a==TRAIL||a==COURSE||a==DIFFICULTY||a==VOLUME||a==PACE||a==BRIGHTNESS||a==FULLSCREEN;
@@ -761,7 +771,7 @@ void drawMenu(){
             }
         }
     }
-    float halfRow=rowCount()==8?.026f:.034f;
+    float halfRow=rowCount()>6?.026f:.034f;
     for(int i=0;i<rowCount();i++){
         const Item& item=rows()[i];
         bool on=nav.row==i;
@@ -1247,7 +1257,9 @@ void activate(GLFWwindow* window,int d=1){
         case GUIDE:page(HELP);break;
         case BACK:back();break;
         case HOME:go(TITLE);break;
+#ifndef __EMSCRIPTEN__
         case QUIT:glfwSetWindowShouldClose(window,GLFW_TRUE);break;
+#endif
         default:break;
     }
 }
@@ -1263,7 +1275,9 @@ void key(GLFWwindow* window,int k,int,int action,int){
         else if(game.mode==PLAY)go(PAUSED);
         else if(game.mode==PAUSED)go(PLAY);
         else if(game.mode==RESULT)go(TITLE);
+#ifndef __EMSCRIPTEN__
         else nav.row=rowCount()-1;
+#endif
         audio.play(MOVE);return;
     }
     if(press&&k==GLFW_KEY_P&&nav.page==ROOT&&(game.mode==PLAY||game.mode==PAUSED)){
@@ -1292,7 +1306,7 @@ void pointer(GLFWwindow* window,double x,double y,bool click){
     float l=game.mode==RESULT?-panelWidth*.5f:leftSide();
     if(px<l+.012f||px>l+panelWidth-.012f)return;
     for(int i=0;i<rowCount();++i){
-        if(std::fabs(py-rowY(i))>(rowCount()==8?.03f:.034f))continue;
+        if(std::fabs(py-rowY(i))>(rowCount()>6?.03f:.034f))continue;
         nav.row=i;
         if(!click)return;
         Action a=rows()[i].action;
@@ -1415,11 +1429,11 @@ int main(int argc,char** argv){
     };
 #ifdef __EMSCRIPTEN__
     emscripten_set_main_loop([](){
-        if(ok&&!glfwWindowShouldClose(window))frame();
+        if(ok)frame();
         else{
             emscripten_cancel_main_loop();
             flight.flush();audio.stop();renderer.release();
-            EM_ASM({ Module.fail($0 ? "Flight ended. Reload to fly again." : "Could not render Solar Wake on this GPU."); },int(ok));
+            EM_ASM({ Module.fail("Could not render Solar Wake on this GPU."); });
         }
     },0,true);
 #else
