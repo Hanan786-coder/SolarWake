@@ -1,6 +1,6 @@
 enum Discipline {ENDLESS,CAMPAIGN,TIME_ATTACK,SURVIVAL,BOSS_RUSH,ZEN};
 enum Hazard {OPEN,LASER,WAVE,VORTEX,FREIGHT,MINE,BRIDGE,ELECTRIC,ROCK,DRONE,
-             TORNADO,BLADE,SPLIT,BREACH,WALL,MISSILE,RAMP,SECRET,BOSS};
+             TORNADO,BLADE,SPLIT,BREACH,WALL,MISSILE,RAMP,SECRET,BOSS,BARRIER};
 enum Power {MAGNET,SHIELD,TURBO,FREEZE,GHOST,DOUBLE_SCORE,PILOT,EMP,POWER_COUNT};
 struct Pickup {float x,y,z;bool live=true;};
 struct Gate {
@@ -15,5 +15,6 @@ struct Gate {
     unsigned id=0;
     float half=0,bottom=0,top=0; // obstacle bounds, half width around danger
     bool disabled=false,locked=false,bypassed=false,destroyed=false;
+    float opening=0;
     float gy()const{return lane<0?-.95f:lane>0?4.45f:1.25f;}
 };

@@ -77,6 +77,7 @@ struct Game {
     float lean=0,pitch=0;
     bool rollHeld=false,jumpHeld=false;
     unsigned sequence=0,runSeed=0,bossStart=0;
+    unsigned nextBarrier=2;
     int currentSection=0;
     char message[48]={};
     std::vector<Gate> course;
@@ -158,6 +159,7 @@ struct Game {
     const char* hint()const{
         auto g=upcoming();
         if(!g)return "";
+        if(g->kind==BARRIER)return g->disabled?"GATE OPEN":"FIRE AT CORE";
         if(g->disabled)return "CLEAR";
         if(g->kind==RAMP)return "LINE UP / RAMP";
         if(g->kind==SECRET)return "S  SHORTCUT";
@@ -207,6 +209,17 @@ struct Game {
         Beat beat=route(i);
         Gate g;
         g.z=z;g.id=i;g.kind=beat.kind;g.x=beat.lane*3.7f;
+        // Replace occasional open gates, keeping the authored lane and giving
+        // even the fastest boosted Comet time to line up after the prior gate.
+        if(mode!=TITLE&&opt.discipline!=BOSS_RUSH&&!inBoss()&&g.kind==OPEN&&i>=nextBarrier){
+            float approach=baseSpeed(tierAt(dist+z+150))*1.55f*1.45f;
+            float depth=high(z,course.back().z+approach);
+            if(opt.level||dist+depth<5000.*(bosses+1)){
+                g.kind=BARRIER;
+                z=g.z=depth;
+                nextBarrier=i+9;
+            }
+        }
         bool encounter=opt.discipline==BOSS_RUSH||
             (opt.level==3?i>=32&&bosses==0:!opt.level&&dist+z>=5000.*(bosses+1));
         if(encounter&&!inBoss()){bossStart=i;bossHP=3;}
@@ -245,6 +258,7 @@ struct Game {
         g.danger=g.x+side*4.8f;
         g.half=1.1f;g.bottom=-2;g.top=7;
         switch(g.kind){
+            case BARRIER:g.danger=g.x;g.bottom=.15f;g.top=2.35f;break;
             case WAVE:case LASER:case ELECTRIC:
                 g.lane=1;g.danger=0;g.half=11;
                 g.top=g.kind==WAVE?2.2f:1.92f;
@@ -273,7 +287,7 @@ struct Game {
         runSeed=opt.level?unsigned(opt.level)*541u:trackSeed?trackSeed:++nonce;
         hull=maxHull();remaining=500.f/cruise()+3;
         float z=next==TITLE?24.f:high(40,speed*1.5f);
-        do{addGate(z);z+=next==TITLE?31.f:spacing();}while(z<190||course.size()<3);
+        do{addGate(z);z=course.back().z+(next==TITLE?31.f:spacing());}while(z<190||course.size()<3);
     }
     void maneuver(float dt,int steer,bool jump,bool dive,bool dodge,bool demo){
         const Gate* target=upcoming();
@@ -320,6 +334,8 @@ struct Game {
         pitch=damp(pitch,clamp(climb*.012f,-.23f,.21f),15,dt);
     }
     void animate(Gate& g,float dt){
+        if(g.kind==BARRIER&&g.destroyed)
+            g.opening=low(1,g.opening+dt*high(4.5f,2*speed/high(g.z,.1f)));
         g.phase+=dt*2.25f*(powers[FREEZE]>0?.12f:1.f);
         float side=g.x>0?-1.f:1.f;
         if(g.kind==ELECTRIC&&!g.bypassed)g.disabled=std::sin(g.phase*1.7f)<-.35f;
@@ -350,6 +366,7 @@ struct Game {
     // Signed clearance of the jet's core. Resolve impact and near miss from one boundary.
     float clearance(const Gate& g)const{
         if(g.disabled||g.kind==OPEN||g.kind==RAMP||g.kind==SECRET)return 100;
+        if(g.kind==BARRIER)return -1;
         if(g.kind==WALL||g.kind==BOSS){
             float horizontal=g.gap-std::fabs(x-g.x)-.45f;
             return g.kind==WALL?high(horizontal,high(-altitude(),altitude()-4.08f)-.25f):low(horizontal,1.45f-std::fabs(altitude()-g.gy()));
@@ -481,11 +498,15 @@ struct Game {
     }
     static bool shootable(const Gate& g){
         return g.live&&!g.disabled&&!g.destroyed&&
-               (g.kind==OPEN||g.kind==MINE||g.kind==DRONE||g.kind==MISSILE);
+               (g.kind==OPEN||g.kind==MINE||g.kind==DRONE||g.kind==MISSILE||g.kind==BARRIER);
     }
     const Gate* lockOn()const{
         for(const Gate& g:course)if(shootable(g)){
             V p=targetPoint(g);
+            if(g.kind==BARRIER){
+                if(&g==upcoming()&&p.z>3&&p.z<115)return &g;
+                break;
+            }
             if(p.z>3&&p.z<85&&std::fabs(p.x-x)<3+.35f*p.z)return &g;
         }
         return nullptr;
@@ -498,6 +519,7 @@ struct Game {
         missileCooldown=high(0,missileCooldown-dt);
         hitMarker=high(0,hitMarker-dt);
         auto lock=lockOn();
+        if(lock&&lock->kind==BARRIER&&powers[PILOT]>0&&linedUp(targetPoint(*lock)))fire=true;
         if(fire&&gunCooldown<=0){
             gunCooldown=.1f;
             auto frame=pose();
@@ -535,13 +557,18 @@ struct Game {
                 if(p.z<start.z||p.z>shot.p.z+dz)continue;
                 float f=(p.z-start.z)/(shot.p.z-start.z+dz);
                 V diff=lerp(start,shot.p,f)-p;
+                if(g.kind==BARRIER&&(&g!=upcoming()||diff.x*diff.x+diff.y*diff.y>1.21f)){
+                    shot.p.z=120;
+                    break;
+                }
                 if(diff.x*diff.x+diff.y*diff.y>1.21f)continue;
                 g.destroyed=true;
                 if(g.kind!=OPEN)g.disabled=true;
                 shot.p.z=120;
                 hitMarker=.24f;
                 burst(p,gold,32);burst(p,pink,16);
-                announce(g.kind==MINE?"MINE DOWN":g.kind==MISSILE?"INTERCEPT":"DRONE DOWN",award(200*mult()));
+                if(g.kind==BARRIER)announce("BARRIER DOWN",award(200*mult()));
+                else announce(g.kind==MINE?"MINE DOWN":g.kind==MISSILE?"INTERCEPT":"DRONE DOWN",award(200*mult()));
                 audio.play(IMPACT);
                 break;
             }

@@ -20,7 +20,8 @@ void testRoutes(){
         for(float& timer:run.powers)timer=0;
         if(pilot)run.powers[PILOT]=1;
         run.energy=1;
-        run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0);
+        bool fire=!pilot&&target->kind==BARRIER&&!target->disabled;
+        run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0,false,fire);
         assert(run.hull==run.maxHull());
         assert(run.gates==int(id)+(run.upcoming()->id!=id));
     };

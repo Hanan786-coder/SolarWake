@@ -157,6 +157,27 @@ void testWeapons(){
     assert(run.bossHP==3&&!run.course.front().destroyed);
 }
 
+void testBarrier(){
+    opt=Options();opt.volume=0;opt.discipline=CAMPAIGN;opt.level=1;
+    Game run;run.reset(PLAY,47);
+    assert(run.course[2].kind==BARRIER);
+    assert(run.course[2].z-run.course[1].z>=run.cruise()*1.55f*1.44f);
+    for(int choice=0;choice<3;++choice){
+        run.reset(PLAY,47);
+        auto& door=run.course.front();
+        door.kind=BARRIER;door.x=0;Game::configure(door);
+        assert(run.clearance(door)<0);
+        run.lift=3.2f;assert(run.clearance(door)<0);
+        run.lift=-2.2f;assert(run.clearance(door)<0);
+        run.lift=0;
+        for(int i=0;i<200;i++)
+            run.tick(1.f/120,0,false,false,false,false,choice==1&&i==0,choice==2&&i==0);
+        assert(run.gates==(choice?1:0));
+        assert(run.hull==run.maxHull()-(choice?0:1));
+        assert(run.course.front().destroyed==(choice!=0));
+    }
+}
+
 void testHazards(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,12);
@@ -268,7 +289,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testShip();testWeapons();testHazards();testRoutes();
+    testLog();testControls();testShip();testWeapons();testBarrier();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }
