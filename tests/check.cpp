@@ -178,6 +178,43 @@ void testBarrier(){
     }
 }
 
+void setupFighter(Game& run){
+    run.reset(PLAY,47);
+    auto& g=run.course.front();
+    g.kind=FIGHTER;g.x=0;g.fighter.approach=g.z=90;
+    for(size_t i=1;i<run.course.size();i++)run.course[i].z+=160;
+    run.pickups.clear();
+}
+void testFighter(){
+    opt=Options();opt.volume=0;
+    Game run;run.reset(PLAY,47);
+    assert(run.course.size()>3&&run.course[3].kind==FIGHTER);
+    for(int tactic=0;tactic<4;++tactic){
+        setupFighter(run);
+        for(int i=0;i<380;i++){
+            auto& f=run.course.front().fighter;
+            bool firing=!run.course.front().destroyed;
+            run.tick(1.f/120,0,false,tactic==1&&f.fired,false,false,firing&&tactic==2,firing&&tactic==3);
+        }
+        auto& g=run.course.front();
+        assert(run.hull==run.maxHull()-(tactic==0));
+        assert(g.destroyed==(tactic>=2));
+        assert(g.fighter.fired==(tactic<2));
+        assert(run.score==(tactic>=2?500:tactic==1?150:0));
+    }
+    // Firing after the enemy has launched does not erase its burst.
+    for(bool roll:{false,true}){
+        setupFighter(run);
+        for(int i=0;i<380;i++){
+            auto& f=run.course.front().fighter;
+            bool dodge=roll&&std::strcmp(run.hint(),"SHIFT NOW")==0;
+            run.tick(1.f/120,0,false,false,false,dodge,false,f.fired);
+        }
+        assert(run.course.front().destroyed&&run.course.front().fighter.resolved);
+        assert(run.hull==run.maxHull()-(roll?0:1));
+    }
+}
+
 void testHazards(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,12);
@@ -296,7 +333,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testShip();testWeapons();testBarrier();testHazards();testRoutes();
+    testLog();testControls();testShip();testWeapons();testBarrier();testFighter();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }
