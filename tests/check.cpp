@@ -147,6 +147,18 @@ void renderCheck(bool capture){
     opt=Options();opt.volume=0;profile.refresh();game.reset(TITLE);
     for(int p=0;p<=LOGBOOK;++p){page(Page(p));frame(10+p);}
     page();
+    const auto originalProfile=profile;
+    for(int model=0;model<4;model++){
+        profile.jet=model;
+        game.reset(PLAY,47);
+        for(int j=0;j<36;j++)game.tick(1.f/120,model==1&&j>=28,model==1);
+        frame(40+model);
+        for(auto batch:{&world,&fx})for(const auto& v:batch->v){
+            assert(std::isfinite(v.p.x+v.p.y+v.p.z));
+            assert(std::isfinite(v.col.x+v.col.y+v.col.z+v.alpha));
+        }
+    }
+    profile=originalProfile;
     for(int i=0;i<9;i++){
         game.reset(PLAY);
         game.dist=i==0?0:i==1?530:i*1000-890;
