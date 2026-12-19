@@ -514,6 +514,56 @@ void guardian(const Gate& g,float time){
         world.gem(head+V((i-1)*.62f,.89f,-2.07f),.22f,.36f,c,time);
 }
 
+void interceptor(const Gate& g){
+    const auto& f=g.fighter;
+    if(f.fired&&!f.resolved){
+        float t=clamp((f.progress-f.launch)/(f.impact-f.launch),0,1);
+        V head=lerp(f.origin,f.aim,t),tail=lerp(f.origin,f.aim,high(0,t-.22f));
+        for(int s:{-1,1}){
+            V offset(s*mix(1.35f,.4f,t),0,0);
+            ribbon(world,head+offset,tail+offset,.11f,warningLight*2);
+            ribbon(fx,head+offset,tail+offset,.34f,dangerLight*2,.7f);
+            world.gem(head+offset,.15f,.15f,white*3,0);
+        }
+    }
+    if(g.disabled||f.progress<=0)return;
+    float bank=(g.x>0?-1:1)*(.76f*(1-smooth(f.progress/.26f))+
+               .19f*std::cos(f.progress*11)+.94f*smooth((f.progress-.74f)/.18f));
+    V right(std::cos(bank),std::sin(bank)),up(-right.y,right.x);
+    V paint(.92f,.039f,.071f),edge(1.9f,.21f,.035f);
+    for(int s:{-1,1}){
+        auto p=[&](float x,float y,float z){return f.position+right*(s*x)+up*y+V(0,0,z);};
+        V nose=p(0,0,-2.3f),back=p(0,.35f,1.7f),keel=p(0,-.49f,.82f);
+        V cheek=p(.71f,.03f,-.26f),tip=p(3.26f,.16f,.94f),tail=p(1.26f,0,1.62f);
+        V joint=p(1.32f,.29f,.16f),lip=p(.65f,.09f,-1.01f);
+        world.tri(nose,cheek,back,paint);
+        world.tri(nose,cheek,keel,armor);
+        world.tri(cheek,back,joint,titanium);
+        world.tri(lip,tip,joint,paint);
+        world.tri(tip,joint,tail,armor);
+        world.tri(lip,tip,p(1.2f,-.24f,.31f),titanium);
+        world.tri(cheek,lip,joint,armor);
+        world.quad(cheek,joint,tail,keel,armor);
+        world.beam(lip,tip,.088f,edge);
+        world.beam(lerp(lip,tip,.73f),lerp(lip,tip,.91f),.106f,white*2);
+        V fin=p(1.88f,1.17f,1.72f);
+        world.tri(joint,fin,tail,paint);
+        world.beam(joint,fin,.083f,edge);
+        V glassTop=p(0,.74f,-.12f),rim=p(.41f,.28f,-.47f);
+        world.tri(p(0,.16f,-1.63f),glassTop,rim,glass);
+        world.tri(glassTop,rim,back,armor);
+        world.beam(glassTop,rim,.065f,warningLight);
+        V muzzle=p(1.35f,-.07f,-.95f);
+        world.beam(joint,muzzle,.27f,armor);
+        world.gem(muzzle,.134f,.134f,g.locked?warningLight*2:dangerLight,0);
+        ribbon(fx,tail,tail+V(0,0,3.6f),.31f,pink,.72f);
+        if(g.locked&&!f.fired){
+            V aim=f.aim+V(s*.4f,0,1);
+            ribbon(fx,muzzle,aim,.065f,dangerLight,.88f);
+        }
+    }
+}
+
 void barrier(const Gate& g,float time){
     V core(g.x,1.25f,g.z);
     V signal=g.destroyed?mint*1.8f:dangerLight;
@@ -707,13 +757,14 @@ void drawHazards(){
     using namespace hazardArt;
     float time=float(std::fmod(game.t,120.f));
     for(const Gate& g:game.course){
+        if(g.kind==FIGHTER&&g.live&&!g.bypassed)interceptor(g);
         if(g.z< -5||g.z>132)continue;
         // Retire solid barriers once passed so they cannot obscure the chase camera.
         if(!g.live&&g.z<-.55f)continue;
         float phase=g.phase*.60f;
         if(g.kind==BARRIER&&!g.bypassed&&g.opening<1)barrier(g,phase);
         switch(g.bypassed||g.destroyed?OPEN:g.kind){
-            case BARRIER:break;
+            case FIGHTER:case BARRIER:break;
             case OPEN:
                 if(game.mode!=TITLE&&Game::shootable(g)&&Game::targetPoint(g).z>0)
                     projectile(g,phase,false);

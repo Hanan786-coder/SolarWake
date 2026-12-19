@@ -832,7 +832,14 @@ void gunsight(V eye,float lens,float edge){
     V color=aligned?mint:white;
     if(lock){
         V t=project(target.x,target.y);
-        float size=clamp(scale*1.65f,.028f,.092f);
+        float size=clamp(scale*(lock->kind==FIGHTER?2.22f:1.65f),.028f,.102f);
+        if(lock->kind==FIGHTER){
+            for(int i=0;i<4;i++){
+                float x=t.x+(i-2)*.021f;
+                rect(x,t.y+size+.008f,x+.019f,t.y+size+.015f,dark);
+                if(i<lock->fighter.hull)rect(x,t.y+size+.009f,x+.019f,t.y+size+.014f,pink);
+            }
+        }
         for(int i:{-1,1})for(int j:{-1,1}){
             float x=t.x+i*size,y=t.y+j*size;
             V c=aligned?mint:gold;
@@ -938,7 +945,17 @@ void drawInterface(V eye,float lens){
     rect(edge-.226f,.044f,edge,.049f,dark,.92f);
     rect(edge-.226f,.044f,edge-.226f+.226f*low(1,g.speed/110.f),.049f,g.boost>.35f?coral:aqua);
     auto next=g.upcoming();
-    if(next&&next->kind==BARRIER&&!next->disabled){
+    if(next&&next->kind==FIGHTER&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
+        rect(-.22f,.704f,.22f,.756f,dark,.88f);
+        if(next->locked){
+            auto& f=next->fighter;
+            float left=high(0,f.impact-f.progress)*f.approach/g.speed;
+            std::snprintf(buf,sizeof buf,"INCOMING   %.1f S",left);
+            label(buf,0,.724f,.017f,coral);
+            float width=.22f*clamp((f.impact-f.progress)/(f.impact-f.lock),0,1);
+            rect(-width,.704f,width,.709f,coral);
+        }else label("ENEMY FIGHTER",0,.724f,.017f,cream);
+    }else if(next&&next->kind==BARRIER&&!next->disabled){
         rect(-.22f,.709f,.22f,.756f,dark,.88f);
         label("BREAK BARRIER   HOLD J",0,.724f,.017f,cream);
     }else if(g.notice>0) {

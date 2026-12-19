@@ -294,6 +294,13 @@ void renderCheck(bool capture){
     for(int i=0;i<24;i++)game.tick(1.f/120,0,false,false,false,false,true);
     assert(game.course.front().destroyed);
     frame(47);
+    setupFighter(game);
+    for(int i=1;i<=310;i++){
+        game.tick(1.f/120,0,false);
+        if(i==130)frame(48);
+        if(i==230)frame(49);
+        if(i==310)frame(50);
+    }
     for(int i=0;i<9;i++){
         game.reset(PLAY);
         game.dist=i==0?0:i==1?530:i*1000-890;

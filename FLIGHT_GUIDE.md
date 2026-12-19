@@ -27,7 +27,13 @@ Try Zen or Campaign 1. Hold J from the start to shoot the practice drone before 
 
 Gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. The weapons panel shows missile lock and the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
 
-Destroying a target earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles and fly through guardian cores as before.
+Destroying a drone, mine, missile or barrier earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles and fly through guardian cores as before.
+
+### Enemy fighters
+
+The first red fighter banks in after the third gate in Campaign 1, Endless and Zen. Four cannon hits or one guided missile bring it down for 500 points times your multiplier. The four bars above its brackets show the remaining hull.
+
+When INCOMING appears, the fighter has picked your current position. Move sideways, climb or dive and hold clear until the countdown ends. You can also press Shift at SHIFT NOW to roll through the burst. Once fired, the shots keep coming even if you destroy the fighter. Return to the gate after the attack.
 
 ## Modes and progression
 
