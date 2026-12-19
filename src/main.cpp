@@ -406,7 +406,7 @@ const int lives[]={5,4,3,3,2,2};
 
 // Generate short PCM effects in memory. On Windows, WinMM plays them on its
 // own thread. Keep the buffer alive until playback stops, even when muted.
-enum Cue {MOVE,ACCEPT,PICKUP,PERFECT,IMPACT,BOOST,CLEAR,DEFEAT,CUE_COUNT};
+enum Cue {MOVE,ACCEPT,PICKUP,PERFECT,IMPACT,BOOST,CLEAR,DEFEAT,CANNON,LAUNCH,CUE_COUNT};
 #if defined(_WIN32)
 extern "C" __declspec(dllimport) int __stdcall PlaySoundA(const char*,void*,unsigned long);
 #ifdef _MSC_VER
@@ -420,8 +420,8 @@ struct Sound {
     }
     void build(Cue cue){
         const int rate=22050;
-        const float lengths[]={.053f,.16f,.13f,.21f,.29f,.31f,.66f,.49f};
-        const float starts[]={620,490,760,880,132,120,523,330};
+        const float lengths[]={.053f,.16f,.13f,.21f,.29f,.31f,.66f,.49f,.079f,.32f};
+        const float starts[]={620,490,760,880,132,120,523,330,480,840};
         int count=int(rate*lengths[cue]);
         wav.resize(44+2*count);
         std::memcpy(wav.data(),"RIFF",4);put(4,36+2*count,4);
@@ -434,11 +434,13 @@ struct Sound {
             float u=float(i)/count,f=starts[cue];
             if(cue==CLEAR)f*=notes[int(4*u)];
             else if(cue==IMPACT||cue==DEFEAT)f*=1-.74f*u;
+            else if(cue==CANNON||cue==LAUNCH)f*=.14f+.86f*(1-u)*(1-u);
             else if(cue==BOOST)f+=560*u*u;
             else if(cue!=MOVE)f*=u>.38f?1.5f:1.f;
             phase+=TAU*f/rate;
             float a=.78f*std::sin(phase)+.16f*std::sin(2*phase);
             if(cue==IMPACT||cue==BOOST)a=a*.69f+.29f*(2*noise(i)-1);
+            if(cue==CANNON||cue==LAUNCH)a=a*.33f+.23f*(2*noise(i)-1);
             float env=low(1,i/70.f)*(1-u)*(cue==CLEAR?1.f:1-u);
             int sample=int(a*env*opt.volume*180.f);
             put(44+2*i,unsigned(sample),2);

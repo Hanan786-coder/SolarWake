@@ -58,6 +58,12 @@ constexpr Beat sections[][4]={
     {{0,MISSILE},{-1,WALL},{-2,WAVE},{-1,BRIDGE}}
 };
 
+struct Shot {
+    V p,velocity;
+    bool guided;
+    unsigned target;
+};
+
 struct Game {
     Mode mode=TITLE;
     double t=0,dist=0;
@@ -77,6 +83,9 @@ struct Game {
     std::vector<Pickup> pickups;
     std::vector<Spark> sparks;
     std::vector<Wake> trail[2];
+    std::vector<Shot> shots;
+    static constexpr float reload=1.8f;
+    float gunCooldown=0,missileCooldown=0,hitMarker=0;
 
     int goal()const{return opt.discipline==BOSS_RUSH?3:targets[opt.level];}
     int progress()const{return opt.discipline==BOSS_RUSH?bosses:opt.level==2?coins:gates;}
@@ -156,8 +165,8 @@ struct Game {
         if(g->lane<0)return "S  DIVE";
         if(g->kind==BOSS)return "HIT THE CORE";
         if(g->kind==SPLIT)return "W COINS  S TUNNEL";
-        if(g->kind==MISSILE||g->kind==DRONE)return g->locked?"SHIFT  DODGE":"LOCK ON";
-        if(g->kind==MINE)return "BOOST TO SMASH";
+        if(g->kind==MISSILE||g->kind==DRONE)return "FIRE OR DODGE";
+        if(g->kind==MINE)return "FIRE OR BOOST";
         if(g->kind==WALL)return "FIND THE GAP";
         if(g->kind==TORNADO||g->kind==VORTEX)return "STRONG PULL";
         return "";
@@ -465,7 +474,82 @@ struct Game {
                 path.push_back({exit,t,boost});
         }
     }
-    void tick(float dt,int steer,bool burn,bool jump=false,bool dive=false,bool dodge=false){
+    // A harmless range drone precedes open gates. Other targets are the actual
+    // hazards, not the scoring rings or the boss fly-through cores.
+    static V targetPoint(const Gate& g){
+        return g.kind==OPEN?V(g.x,1.25f,g.z-9):V(g.danger,(g.bottom+g.top)*.5f,g.z);
+    }
+    static bool shootable(const Gate& g){
+        return g.live&&!g.disabled&&!g.destroyed&&
+               (g.kind==OPEN||g.kind==MINE||g.kind==DRONE||g.kind==MISSILE);
+    }
+    const Gate* lockOn()const{
+        for(const Gate& g:course)if(shootable(g)){
+            V p=targetPoint(g);
+            if(p.z>3&&p.z<85&&std::fabs(p.x-x)<3+.35f*p.z)return &g;
+        }
+        return nullptr;
+    }
+    bool linedUp(V p)const{
+        return std::fabs(p.x-x)<1.18f&&std::fabs(p.y-altitude())<1.05f;
+    }
+    void weapons(float dt,float dz,bool fire,bool missile){
+        gunCooldown=high(0,gunCooldown-dt);
+        missileCooldown=high(0,missileCooldown-dt);
+        hitMarker=high(0,hitMarker-dt);
+        auto lock=lockOn();
+        if(fire&&gunCooldown<=0){
+            gunCooldown=.1f;
+            auto frame=pose();
+            V aim=lock&&linedUp(targetPoint(*lock))?targetPoint(*lock):V(x,altitude(),32);
+            for(int side:{-1,1}){
+                V muzzle=frame(V(side*.82f,.1f,.95f));
+                V velocity=(aim-muzzle)*((155.f+speed)/high(1.f,aim.z-muzzle.z));
+                velocity.z=155.f;
+                shots.push_back({muzzle,velocity,false,0});
+            }
+            if(hitMarker<=0)audio.play(CANNON);
+        }
+        if(missile&&missileCooldown<=0&&lock){
+            missileCooldown=reload;
+            shots.push_back({V(x,altitude()-.68f,.92f),V(0,0,98),true,lock->id});
+            audio.play(LAUNCH);
+        }
+        // Targets are still at their pre-step depth. Intersect their swept plane
+        // so even a full-boost pass cannot skip a hit between ticks.
+        for(auto& shot:shots){
+            V start=shot.p;
+            // Clear the fuselage before turning toward either side.
+            if(shot.guided&&start.z>=3.3f){
+                for(const Gate& g:course)if(g.id==shot.target&&shootable(g)){
+                    V delta=targetPoint(g)-start;
+                    float rate=(shot.velocity.z+speed)/high(1,delta.z);
+                    shot.velocity.x=clamp(delta.x*rate,-105,105);
+                    shot.velocity.y=clamp(delta.y*rate,-105,105);
+                    break;
+                }
+            }
+            shot.p=start+shot.velocity*dt;
+            for(Gate& g:course)if(shootable(g)){
+                V p=targetPoint(g);
+                if(p.z<start.z||p.z>shot.p.z+dz)continue;
+                float f=(p.z-start.z)/(shot.p.z-start.z+dz);
+                V diff=lerp(start,shot.p,f)-p;
+                if(diff.x*diff.x+diff.y*diff.y>1.21f)continue;
+                g.destroyed=true;
+                if(g.kind!=OPEN)g.disabled=true;
+                shot.p.z=120;
+                hitMarker=.24f;
+                burst(p,gold,32);burst(p,pink,16);
+                announce(g.kind==MINE?"MINE DOWN":g.kind==MISSILE?"INTERCEPT":"DRONE DOWN",award(200*mult()));
+                audio.play(IMPACT);
+                break;
+            }
+        }
+        shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Shot& s){return s.p.z>=110;}),shots.end());
+    }
+    void tick(float dt,int steer,bool burn,bool jump=false,bool dive=false,bool dodge=false,
+              bool fire=false,bool missile=false){
         if(mode!=TITLE&&mode!=PLAY)return;
         bool demo=mode==TITLE;
         if(demo&&t>180)reset(TITLE);
@@ -484,6 +568,7 @@ struct Game {
         dist+=dz;
         maneuver(dt,steer,jump,dive,dodge,demo);
         effects(dt,dz);
+        if(!demo)weapons(dt,dz,fire,missile);
         collect(dz,dt,demo);
         for(auto& g:course){
             g.z-=dz;

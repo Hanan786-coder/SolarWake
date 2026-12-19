@@ -14,6 +14,6 @@ struct Gate {
     int lane=0; // -1 dive, 0 surface, 1 jump
     unsigned id=0;
     float half=0,bottom=0,top=0; // obstacle bounds, half width around danger
-    bool disabled=false,locked=false,bypassed=false;
+    bool disabled=false,locked=false,bypassed=false,destroyed=false;
     float gy()const{return lane<0?-.95f:lane>0?4.45f:1.25f;}
 };

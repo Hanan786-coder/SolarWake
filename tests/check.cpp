@@ -94,6 +94,69 @@ void testShip(){
     checkAxes();
 }
 
+void setupMine(Game& run,float x,float z){
+    run.reset(PLAY,47);
+    auto& g=run.course.front();
+    g.kind=MINE;g.x=4;Game::configure(g);
+    g.danger=x;g.z=z;
+    run.course[1].disabled=true;
+}
+void testWeapons(){
+    opt=Options();opt.volume=0;
+    Game run;
+    auto fire=[&](int ticks,bool missile=false){
+        for(int i=0;i<ticks;i++)run.tick(1.f/120,0,false,false,false,false,!missile,missile);
+    };
+    setupMine(run,0,24);
+    fire(24);
+    auto points=run.score;
+    fire(18);
+    const auto& target=run.course.front();
+    assert(target.destroyed&&target.disabled&&target.live);
+    assert(points>0&&run.score==points&&run.gates==0);
+
+    setupMine(run,6,24);
+    fire(42);
+    assert(!run.course.front().destroyed&&run.score==0);
+    assert(!run.shots.empty());
+    auto frozen=run.shots;
+    run.mode=PAUSED;fire(120);
+    assert(run.shots.size()==frozen.size());
+    for(size_t i=0;i<frozen.size();i++){
+        V delta=run.shots[i].p-frozen[i].p;
+        assert(dot(delta,delta)==0);
+    }
+
+    for(float side:{-6.f,6.f}){
+        setupMine(run,side,36);
+        assert(run.shots.empty());
+        fire(1,true);
+        assert(run.shots.size()==1&&run.shots[0].guided);
+        assert(run.shots[0].p.x==run.x&&run.shots[0].p.y<run.altitude()-.5f);
+        fire(71,true);
+        assert(run.course.front().destroyed&&run.missileCooldown>0);
+    }
+
+    // The opening drone is optional and destroying it leaves the gate intact.
+    run.reset(PLAY,47);
+    assert(run.course.front().kind==OPEN);
+    fire(32);
+    assert(run.course.front().destroyed&&!run.course.front().disabled&&run.score==200);
+    for(int i=0;i<170;i++)run.tick(1.f/120,0,false);
+    assert(run.gates==1&&run.hull==run.maxHull());
+    for(Hazard kind:{MISSILE,DRONE}){
+        setupMine(run,0,24);
+        auto& g=run.course.front();
+        g.kind=kind;g.locked=true;
+        fire(30);
+        assert(g.destroyed&&run.clearance(g)>0);
+    }
+    opt.discipline=BOSS_RUSH;
+    run.reset(PLAY,47);
+    fire(42);
+    assert(run.bossHP==3&&!run.course.front().destroyed);
+}
+
 void testHazards(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,12);
@@ -198,7 +261,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testShip();testHazards();testRoutes();
+    testLog();testControls();testShip();testWeapons();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }
