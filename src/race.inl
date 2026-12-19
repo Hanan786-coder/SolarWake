@@ -68,6 +68,7 @@ struct Game {
     int nextCheckpoint=500;
     float powers[POWER_COUNT]={},remaining=0,pursuit=0;
     float roll=0,rollCooldown=0,lift=0,climb=0,rollDir=1;
+    float lean=0,pitch=0;
     bool rollHeld=false,jumpHeld=false;
     unsigned sequence=0,runSeed=0,bossStart=0;
     int currentSection=0;
@@ -115,13 +116,21 @@ struct Game {
         if(score>best){best=score;newRecord=true;}
         return points;
     }
-    float bank()const{return -v*.018f+rollDir*TAU*smooth(roll/.42f);}
+    float bank()const{return lean+rollDir*TAU*smooth(roll/.42f);}
     float altitude()const{return 1.25f+lift+.046f*std::sin(float(t)*3.7f)+boost*.08f;}
-    V ship(V p)const{
+    // One rigid basis for the airframe, control surfaces and both exhausts.
+    struct Pose {
+        V origin,right,up,forward;
+        V operator()(V p)const{return origin+right*p.x+up*p.y+forward*p.z;}
+    };
+    Pose pose()const{
+        V forward=unit(V(-lean*.48f,.025f+pitch,1));
+        V right=unit(cross(V(0,1,0),forward)),up=cross(forward,right);
         float a=bank(),c=std::cos(a),s=std::sin(a);
-        return V(x+c*p.x-s*p.y+v*.009f*p.z,
-                 altitude()+s*p.x+c*p.y+p.z*(.038f+climb*.006f),p.z);
+        return {V(x,altitude(),0),right*c+up*s,up*c-right*s,forward};
     }
+    V ship(V p)const{return pose()(p);}
+    static V nozzle(int side){return V(.52f*side,0,-1.67f);}
     void burst(V p,V col,int amount){
         for(int j=0;j<amount;j++){
             V u(rnd()*2-1,rnd()*1.6f-.49f,rnd()*2-1);
@@ -298,6 +307,8 @@ struct Game {
             if(lift<=0){lift=0;climb=0;}
         }
         jumpHeld=jump&&!dive;
+        lean=damp(lean,clamp(-v*.024f,-.51f,.51f),16,dt);
+        pitch=damp(pitch,clamp(climb*.012f,-.23f,.21f),15,dt);
     }
     void animate(Gate& g,float dt){
         g.phase+=dt*2.25f*(powers[FREEZE]>0?.12f:1.f);
@@ -444,12 +455,14 @@ struct Game {
         for(int j=int(sparks.size())-1;j>=0;j--){
             if(sparks[j].life<=0){sparks[j]=sparks.back();sparks.pop_back();}
         }
+        auto airframe=pose();
         for(int k=0;k<2;k++){
             auto& path=trail[k];
             for(auto& pt:path)pt.p.z-=dz;
             while(!path.empty()&&path[0].p.z< -10)path.erase(path.begin());
-            if(path.empty()||path.back().p.z< -1.51f)
-                path.push_back({ship(V(k?.78f:-.78f,.04f,-1.36f)),t,boost});
+            V exit=airframe(nozzle(k?1:-1));
+            if(path.empty()||path.back().p.z<exit.z-.14f)
+                path.push_back({exit,t,boost});
         }
     }
     void tick(float dt,int steer,bool burn,bool jump=false,bool dive=false,bool dodge=false){

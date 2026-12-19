@@ -75,6 +75,25 @@ void testControls(){
     opt.discipline=ZEN;game.reset(PLAY);game.crash(mine);assert(game.hull==game.maxHull());
 }
 
+void testShip(){
+    Game run;run.reset(PLAY,47);
+    auto checkAxes=[&](){
+        V origin=run.ship(V());
+        V axes[]={run.ship(V(1,0,0))-origin,run.ship(V(0,1,0))-origin,run.ship(V(0,0,1))-origin};
+        for(int i=0;i<3;i++){
+            assert(std::fabs(dot(axes[i],axes[i])-1)<1e-5f);
+            for(int j=0;j<i;j++)assert(std::fabs(dot(axes[i],axes[j]))<1e-5f);
+        }
+    };
+    for(int i=0;i<12;i++)run.tick(1.f/120,1,false,true);
+    assert(run.bank()<0&&run.ship(V(1,0,0)).y<run.ship(V()).y);
+    assert(run.ship(V(0,0,1)).y>run.ship(V()).y);
+    checkAxes();
+    for(int i=0;i<16;i++)run.tick(1.f/120,1,false,true,false,i==0);
+    assert(run.roll>0);
+    checkAxes();
+}
+
 void testHazards(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,12);
@@ -167,7 +186,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testHazards();testRoutes();
+    testLog();testControls();testShip();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }
