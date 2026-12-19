@@ -44,6 +44,7 @@ Difficulty sets your starting speed and hull. Each kilometre raises the tier unt
 
 | Encounter | Response |
 | --- | --- |
+| Armored barrier with red arrows | When BREAK BARRIER appears, steer toward the gold core and hold J, or press K with a lock. Fly through the exposed gate to keep your chain. |
 | Moving laser, giant wave, pulsing electric fence | Jump above the danger. Electric fences have inactive intervals. |
 | Low bridge | Hold dive until the deck passes. |
 | Cargo ship, falling rock, breaching creature | Move away from the impact area. |

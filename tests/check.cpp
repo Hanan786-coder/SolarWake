@@ -250,6 +250,13 @@ void renderCheck(bool capture){
     for(int i=0;i<5;i++)game.tick(1.f/120,0,false,false,false,false,false,true);
     assert(game.shots.size()==1);
     frame(45);
+    game.reset(PLAY,47);
+    auto& door=game.course.front();
+    door.kind=BARRIER;door.x=0;door.z=22;Game::configure(door);
+    frame(46);
+    for(int i=0;i<24;i++)game.tick(1.f/120,0,false,false,false,false,true);
+    assert(game.course.front().destroyed);
+    frame(47);
     for(int i=0;i<9;i++){
         game.reset(PLAY);
         game.dist=i==0?0:i==1?530:i*1000-890;

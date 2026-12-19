@@ -491,6 +491,7 @@ enum Mode {TITLE,PLAY,PAUSED,RESULT};
 void gates(){
     for(auto& g:game.course){
         if(g.z< -5||g.z>132)continue;
+        if(g.kind==BARRIER&&!g.disabled)continue;
         if(g.lane||(!g.bypassed&&g.kind==SPLIT)||g.kind==SECRET||g.kind==BOSS)continue;
         V center(g.x,1.25f,g.z);
         V light=g.live?mint*2.55f:ice*.6f;
@@ -936,7 +937,11 @@ void drawInterface(V eye,float lens){
     label(buf,edge,.063f,.025f,white,.148f,.155f,1,1);
     rect(edge-.226f,.044f,edge,.049f,dark,.92f);
     rect(edge-.226f,.044f,edge-.226f+.226f*low(1,g.speed/110.f),.049f,g.boost>.35f?coral:aqua);
-    if(g.notice>0) {
+    auto next=g.upcoming();
+    if(next&&next->kind==BARRIER&&!next->disabled){
+        rect(-.22f,.709f,.22f,.756f,dark,.88f);
+        label("BREAK BARRIER   HOLD J",0,.724f,.017f,cream);
+    }else if(g.notice>0) {
         V col=g.flash>0?cream:g.hit>0?coral:white;
         float y=.721f+.045f*(.75f-g.notice);
         float half=.0117f*std::strlen(g.message)+.017f;

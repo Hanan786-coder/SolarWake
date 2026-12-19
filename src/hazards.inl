@@ -514,6 +514,44 @@ void guardian(const Gate& g,float time){
         world.gem(head+V((i-1)*.62f,.89f,-2.07f),.22f,.36f,c,time);
 }
 
+void barrier(const Gate& g,float time){
+    V core(g.x,1.25f,g.z);
+    V signal=g.destroyed?mint*1.8f:dangerLight;
+    float slide=smooth(g.opening);
+    for(int side:{-1,1}){
+        // Both halves retract beyond the track. The illuminated inner edges
+        // turn green immediately when the lock breaks.
+        V inner=core+V(side*slide*19,0,0);
+        float width=11.5f-side*g.x;
+        V center=inner+V(side*width*.5f,.9f,.52f);
+        block(center,V(width*.5f,5.9f,.45f),armor);
+        for(float offset=.15f;offset<width;offset+=2.2f){
+            V plate=inner+V(side*(offset+1),.9f,0);
+            block(plate,V(1.04f,5.75f,.12f),titanium*.47f);
+            for(int h:{-1,1}){
+                V rail=plate+V(0,h*2.26f-.9f,-.16f);
+                block(rail,V(1.05f,.12f,.08f),armor);
+                world.beam(rail+V(-.82f,0,-.1f),rail+V(.82f,0,-.1f),.06f,signal);
+            }
+            if(offset>0.2f){
+                V arrow=plate+V(-side*.46f,-.9f,-.18f);
+                for(int h:{-1,1})
+                    world.beam(arrow,arrow+V(side*.72f,h*.85f,0),.21f,signal);
+            }
+        }
+        V edge=inner+V(side*.08f,0,-.24f);
+        world.beam(edge-V(0,4),edge+V(0,6.7f),.13f,signal);
+    }
+    if(g.destroyed)return;
+    core.z-=.45f;
+    rim(world,core,V(1.53f,1.53f),V(.84f,.84f),0,TAU,24,armor);
+    rim(world,core,V(1.14f,1.14f),V(.095f,.095f),0,TAU,24,warningLight);
+    for(int i=0;i<6;i++)
+        rim(world,core-V(0,0,.04f),V(1.48f,1.48f),V(.16f,.16f),time+i*TAU/6,.72f,5,gold);
+    world.gem(core,.88f,.95f,gold*(1.4f+.4f*std::sin(time*6)),time*2);
+    world.gem(core-V(0,0,.77f),.33f,.37f,white*3,-time);
+}
+
 void wall(const Gate& g,bool boss,float time){
     if(boss&&g.live)guardian(g,time);
     V c=g.disabled?glass*1.8f:boss?pink*1.26f:warningLight;
@@ -673,7 +711,9 @@ void drawHazards(){
         // Retire solid barriers once passed so they cannot obscure the chase camera.
         if(!g.live&&g.z<-.55f)continue;
         float phase=g.phase*.60f;
+        if(g.kind==BARRIER&&!g.bypassed&&g.opening<1)barrier(g,phase);
         switch(g.bypassed||g.destroyed?OPEN:g.kind){
+            case BARRIER:break;
             case OPEN:
                 if(game.mode!=TITLE&&Game::shootable(g)&&Game::targetPoint(g).z>0)
                     projectile(g,phase,false);
