@@ -24,6 +24,7 @@ Return to the main menu from pause, or close the tab to quit.
 
 On a touchscreen, tap Start Flight. Landscape gives the widest view.
 Drag the left stick sideways to steer, up to jump and down to dive.
+In boss arenas, drag sideways to turn and vertically to change altitude.
 Hold Fire or Boost while steering. Tap Roll to dodge, Missile to launch
 and the pause icon to open the menu. Portrait also has navigation buttons
 below the game. Touch support requires WebGL 2 and the same HDR extension.

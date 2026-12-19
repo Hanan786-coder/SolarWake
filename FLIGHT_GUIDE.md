@@ -27,7 +27,7 @@ Try Zen or Campaign 1. Hold J from the start to shoot the practice drone before 
 
 Gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. The weapons panel shows missile lock and the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
 
-Destroying a drone, mine, missile or barrier earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles and fly through guardian cores as before.
+Destroying a drone, mine, missile or barrier earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles. In arenas, aim for the bracketed weak point.
 
 ### Enemy fighters
 
@@ -35,13 +35,27 @@ The first red fighter banks in after the third gate in Campaign 1, Endless and Z
 
 When INCOMING appears, the fighter has picked your current position. Move sideways, climb or dive and hold clear until the countdown ends. You can also press Shift at SHIFT NOW to roll through the burst. Once fired, the shots keep coming even if you destroy the fighter. Return to the gate after the attack.
 
+## Boss arenas
+
+Select **Mode → Boss Rush** to fight all three guardians immediately. In a campaign, the course objective starts the fight. Destroy the guardian to clear that campaign.
+
+| Campaign | Arena opens after | Fight |
+| --- | --- | --- |
+| 1 · Manta | 12 gates | The laser locks your height when the countdown starts. Climb or dive and stay clear until the sweep ends. |
+| 2 · Hydra | 20 coins | Roll when the three missiles are in the air, or boost into a turn to evade them. |
+| 3 · Kraken | 30 gates | Destroy both marked turrets while dodging their barrage. Then attack the central core between laser warnings. |
+
+A/D now turn through a full circle. Hold W to climb or S to descend. On touchscreens, use the stick for both. Follow the edge arrows to find the target again. Hold J for cannons and press K with a lock. Watch for **CORE OPEN** as the core blocks damage during attack countdowns. Boost recharges when released.
+
+Each victory earns 10 coins and 2,000 base points. In Endless, Time Attack, Survival and Zen, a guardian appears every 5 km. Course distance and the Time Attack countdown pause during the fight. In Zen, hold Boost and Roll together for half a second to skip without a reward.
+
 ## Modes and progression
 
 - **Endless** mixes four-gate sections. Face a guardian every 5 km. Collisions draw the mechanical Leviathan closer and successful gates push it back. Its gauge tracks pursuit. Hull loss ends the run.
-- **Campaign** has three authored courses. Pass 12 gates, collect 20 coins, then pass 30 gates and defeat a guardian. You can select any course directly.
+- **Campaign** lets you select any of the three courses directly. Each ends with its own guardian.
 - **Time Attack** adds time at each 500 m checkpoint. Use boost and shortcuts to keep ahead of the clock.
 - **Survival** allows one hull hit, even in the armored jet.
-- **Boss Rush** pits you against Manta, Hydra and Kraken. Fly through three marked cores per guardian, dodging their attacks between openings.
+- **Boss Rush** chains Manta, Hydra and Kraken in one run. Remaining hull carries over between fights.
 - **Zen** lets you explore indefinitely without hull damage. Pause and select Main Menu to leave.
 
 Difficulty sets your starting speed and hull. Each kilometre raises the tier until Nightmare. Speed ranges from 1× to 2.25× before boost and the speed setting. The first two zones last 500 m each, followed by kilometre-long zones. After 8 km, environments remix. Campaign 2 starts in Crystal Canyon and Campaign 3 starts in Volcanic Rift.
@@ -56,6 +70,7 @@ Difficulty sets your starting speed and hull. Each kilometre raises the tier unt
 | Cargo ship, falling rock, breaching creature | Move away from the impact area. |
 | Tornado, whirlpool | Counter the pull early. |
 | Drone, tracking missile | Shoot the bracketed target or dodge after it locks on. |
+| Sea turret | Look for the first turret at gate 8 in Campaign 1 or Zen. Hit the rotating emitter with four cannon rounds or one missile for 500 points before multipliers. When the rails light up, climb or dive until the pulse passes. A shot already fired survives the turret's destruction. |
 | Rotating blades, closing walls | Follow the marked opening. |
 | Mines, split path | Shoot or boost through standalone mines. Steer between the mines at a split. |
 
