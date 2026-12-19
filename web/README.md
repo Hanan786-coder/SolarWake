@@ -30,8 +30,10 @@ resolution. A smaller browser window can help on slower GPUs.
 
 ## Hosting
 
-Only the contents of `out/build/web/site` are needed. Serve the files over
-HTTP or HTTPS together, with `.wasm` served as `application/wasm`. No backend
-or database is required. For Vercel, use the built site folder as a static
-project with the Other preset and no build command. This folder is ignored
-by Git, so rebuild it locally after changes before publishing a new version.
+[Play Solar Wake](https://solarwake-two.vercel.app) on Vercel. The SolarWake
+GitHub repository is connected to the solarwake project. Pushes to main
+build production automatically. Other branches get preview deployments.
+
+Vercel runs `bash web/build.sh` from the repository root. The script installs
+Emscripten 7.0.5 and builds the same Release target as above. Only
+`out/build/web/site` is published. Keep generated files out of Git.
