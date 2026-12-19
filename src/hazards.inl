@@ -478,40 +478,59 @@ void tunnel(const Gate& g,float time){
 }
 
 // The armor opens under the creature's visor. The two fins frame the target.
-void guardian(const Gate& g,float time){
-    const int variant=game.bosses%3;
-    const V colors[]={pink*1.55f,ice*1.85f,V(1.65f,.29f,2.22f)};
-    V c=colors[variant];
-    V head(g.x,8.8f+.31f*std::sin(time*2),g.z);
-    V beak=head+V(0,-2.04f,-2.08f),crest=head+V(0,2.15f,-1.05f);
-    for(int s=-1;s<=1;s+=2){
-        V eye=head+V(s*2.9f,.72f,-1.02f),jaw=head+V(s*2.14f,-1.16f,-.82f);
-        V brow=head+V(0,.22f,-2.32f);
-        world.tri(crest,brow,eye,titanium);
-        world.tri(brow,beak,eye,armor);
-        world.tri(eye,beak,jaw,titanium*.67f);
-        world.beam(brow+V(s*.32f,-.35f,-.11f),eye+V(-s*.75f,-.23f,-.38f),.24f,c);
-        world.beam(beak,jaw,.087f,c);
-        V tip=head+V(s*(10.9f+variant),3+std::sin(time*2.3f)*1.28f,1.45f);
-        V elbow=head+V(s*6.4f,-2.95f,0);
-        world.tri(eye,tip,elbow,titanium*.75f);
-        world.tri(jaw,eye,elbow,armor*1.8f);
-        world.beam(eye,tip,.17f,c);
-        for(int i=0;i<=variant+1;i++){
-            V anchor=lerp(eye,tip,.19f+i*.19f);
-            V spike=anchor+V(s*(1.6f+.24f*i),2.5f+.37f*i,.9f);
-            world.tri(anchor,spike,anchor+V(s*1.08f,.21f),armor*2.55f);
-            world.beam(anchor,spike,.105f,c);
+void seaTurret(const Gate& g){
+    // Render the pulse separately so firing a late missile cannot erase it.
+    const auto& pulse=g.fighter;
+    V hot(2.25f,.09f,.55f),teal(.09f,.47f,.56f);
+    if(pulse.fired&&!pulse.resolved){
+        float t=clamp((Gate::pulseLaunch-g.z)/(Gate::pulseLaunch-Gate::pulseImpact),0,1);
+        float z=g.z*(1-t);
+        V a(-11,g.bottom,z),b(11,g.bottom,z),height(0,g.top-g.bottom,0);
+        fx.quad(a,b,b+height,a+height,hot,.17f);
+        for(int j=0;j<=4;++j){
+            V off=height*(j*.25f);
+            world.beam(a+off,b+off,j%4==0?.085f:.032f,hot);
         }
-        for(int i=0;i<3;i++){
-            V claw=lerp(elbow,tip,.23f*i);
-            V hook=claw+V(s*(.5f+.65f*std::cos(time+i)), -2.f-.35f*i,-.81f);
-            world.tri(claw,claw+V(s*.8f,.4f),hook,glass);
-            world.beam(claw,hook,.09f,c);
+        for(int j=-5;j<=5;++j){
+            V p(j*2.f,g.bottom,z);
+            fx.beam(p,p+height+V(.75f),.068f,white,.53f);
         }
     }
-    for(int i=0;i<game.bossHP;i++)
-        world.gem(head+V((i-1)*.62f,.89f,-2.07f),.22f,.36f,c,time);
+    if(g.disabled)return;
+    V center=Game::targetPoint(g);
+    float time=g.phase;
+    float retract=smooth((Gate::pulseImpact-g.z)/14.f);
+    center.y-=retract*4;
+    V light=g.locked?hot:warningLight;
+    V base=center-V(0,1.07f,-.54f);
+    block(base,V(2.18f,.22f,1.45f),armor);
+    block(center+V(0,0,.69f),V(1.1f,.96f,.75f),titanium*.56f);
+    for(int side:{-1,1}){
+        V hub=center+V(side*1.46f,.08f,.15f);
+        block(hub,V(.46f,.83f,.95f),teal*.58f);
+        block(hub+V(0,.86f,.26f),V(.38f,.12f,.51f),titanium);
+        for(int j=-1;j<=1;++j){
+            V vent=hub+V(0,.31f*j,-.974f);
+            world.beam(vent-V(.28f),vent+V(.28f),.095f,light);
+        }
+        V tip=hub+V(side*.64f,1.89f,-.28f);
+        world.beam(hub,tip,.17f,armor);
+        world.gem(tip,.14f,.19f,light,time);
+        if(g.locked&&!pulse.fired){
+            V end(side*11.f,1.25f,g.z);
+            fx.beam(hub,end,.14f,hot,.58f);
+            for(float y:{g.bottom,g.top})
+                world.beam(V(hub.x,y,g.z),V(end.x,y,g.z),.046f,hot);
+        }
+    }
+    // Recessed rotating emitter with four independently visible charge arcs.
+    center.z-=.97f;
+    rim(world,center,V(.62f,.62f),V(.53f,.53f),0,TAU,24,armor);
+    for(int j=0;j<4;++j)
+        rim(world,center-V(0,0,.02f),V(.88f,.88f),V(.15f,.15f),time+j*PI*.5f,1.29f,6,
+            j<pulse.hull?light:titanium);
+    world.gem(center,.66f,.67f,light*(.87f+.22f*std::cos(time*8)),time);
+    world.gem(center-V(0,0,.5f),.33f,.35f,white*2,-time);
 }
 
 void interceptor(const Gate& g){
@@ -602,17 +621,16 @@ void barrier(const Gate& g,float time){
     world.gem(core-V(0,0,.77f),.33f,.37f,white*3,-time);
 }
 
-void wall(const Gate& g,bool boss,float time){
-    if(boss&&g.live)guardian(g,time);
-    V c=g.disabled?glass*1.8f:boss?pink*1.26f:warningLight;
+void wall(const Gate& g){
+    V c=g.disabled?glass*1.8f:warningLight;
     for(int s=-1;s<=1;s+=2){
         float edge=g.x+s*g.gap, outer=s*10.53f;
         float w=std::fabs(outer-edge)*.5f;
         if(w<.12f)continue;
         V center((edge+outer)*.5f,0,g.z);
-        float h=boss?3.44f:2.04f;
+        float h=2.04f;
         V slab=center+V(0,h);
-        block(slab,V(w,h,.86f),boss?armor*1.78f:titanium*.66f);
+        block(slab,V(w,h,.86f),titanium*.66f);
         float neck=low(.49f,w*.66f);
         V front(g.x+s*(g.gap+neck),h,g.z-.89f);
         block(front,V(neck,h*.88f,.16f),armor*1.67f);
@@ -622,32 +640,7 @@ void wall(const Gate& g,bool boss,float time){
             V base(x,h*.5f,g.z-.868f),tip=base+V(-s*w*.13f,h*.22f,0);
             world.beam(base,tip,.079f,c*.57f);
         }
-        if(boss){
-            V eye(slab.x,h*1.56f,g.z-.95f);
-            float r=low(.69f,w*.5f);
-            rim(world,eye,V(r,r,0),V(.11f,.11f,0),0,TAU,12,titanium*1.29f);
-            world.gem(eye,r*.76f,r*.69f,c,time*1.6f);
-            V top(slab.x,h*2,g.z);
-            world.tri(top+V(-s*w*.65f,0,-.46f),top+V(s*w*.48f,1.9f,.91f),top+V(s*w*.73f,0,.64f),titanium*.72f);
-            world.beam(top+V(-s*w*.65f,0,-.47f),top+V(s*w*.48f,1.9f,.89f),.10f,c*.69f);
-        }else{
-            world.beam(V(edge,h*2,g.z-.89f),V(outer,h*2,g.z-.89f),.086f,c*.69f);
-        }
-    }
-    if(boss&&g.live&&!g.disabled){
-        V target(g.x,g.gy(),g.z-.22f);
-        V core=lerp(gold,mint,.35f+.23f*std::sin(time*5));
-        for(int s=-1;s<=1;s+=2){
-            V a=target+V(-g.gap,s*1.45f),b=target+V(g.gap,s*1.45f);
-            world.beam(a,b,.11f,pink*1.33f);
-            V far(s*.33f,s*.77f,.03f);
-            fx.quad(a,b,b+far,a+far,pink,.19f);
-        }
-        world.gem(target,.40f,.55f,core*2,time*1.9f);
-        for(int i=0;i<3;++i)
-            rim(world,target,V(.69f,.69f,0),V(.11f,.11f,0),time*.92f+i*TAU/3,1.28f,6,
-                core*(i<game.bossHP?1.f:.34f));
-        marker(target,low(g.gap,2.36f),mint*1.52f,g.lane);
+        world.beam(V(edge,h*2,g.z-.89f),V(outer,h*2,g.z-.89f),.086f,c*.69f);
     }
 }
 
@@ -762,9 +755,10 @@ void drawHazards(){
         // Retire solid barriers once passed so they cannot obscure the chase camera.
         if(!g.live&&g.z<-.55f)continue;
         float phase=g.phase*.60f;
+        if(g.kind==TURRET&&!g.bypassed)seaTurret(g);
         if(g.kind==BARRIER&&!g.bypassed&&g.opening<1)barrier(g,phase);
         switch(g.bypassed||g.destroyed?OPEN:g.kind){
-            case FIGHTER:case BARRIER:break;
+            case TURRET:case FIGHTER:case BARRIER:break;
             case OPEN:
                 if(game.mode!=TITLE&&Game::shootable(g)&&Game::targetPoint(g).z>0)
                     projectile(g,phase,false);
@@ -782,13 +776,12 @@ void drawHazards(){
             case BLADE:blades(g,phase);break;
             case SPLIT:fork(g,phase);break;
             case BREACH:breach(g,phase);break;
-            case WALL:wall(g,false,phase);break;
+            case WALL:wall(g);break;
             case MISSILE:projectile(g,phase,true);break;
             case RAMP:ramp(g);break;
             case SECRET:tunnel(g,phase);break;
-            case BOSS:wall(g,true,phase);break;
         }
-        if((g.lane||g.bypassed)&&g.kind!=BOSS){
+        if(g.lane||g.bypassed){
             V center(g.x,g.gy(),g.z-.24f);
             V color=g.live?(g.lane>0?mint*1.55f:ice*1.73f):ice*.46f;
             marker(center,g.gap,color,g.lane);

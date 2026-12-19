@@ -64,7 +64,10 @@ struct Shot {
     unsigned target;
 };
 
+#include "arena.h"
 struct Game {
+    Arena arena;
+    int nextArena=5000;
     Mode mode=TITLE;
     double t=0,dist=0;
     float x=0,v=0,speed=25,energy=0,boost=0,hit=0,flash=0,notice=0;
@@ -76,9 +79,10 @@ struct Game {
     float roll=0,rollCooldown=0,lift=0,climb=0,rollDir=1;
     float lean=0,pitch=0;
     bool rollHeld=false,jumpHeld=false;
-    unsigned sequence=0,runSeed=0,bossStart=0;
+    unsigned sequence=0,runSeed=0;
     unsigned nextBarrier=2;
     unsigned nextFighter=3;
+    unsigned nextTurret=7;
     int currentSection=0;
     char message[48]={};
     std::vector<Gate> course;
@@ -92,10 +96,10 @@ struct Game {
     int goal()const{return opt.discipline==BOSS_RUSH?3:targets[opt.level];}
     int progress()const{return opt.discipline==BOSS_RUSH?bosses:opt.level==2?coins:gates;}
     int maxHull()const{return opt.discipline==SURVIVAL?1:lives[opt.difficulty]+(profile.jet==2);}
-    bool inBoss()const{return bossHP>0;}
+    bool inBoss()const{return arena.active;}
     const char* enemy()const{
         const char* names[]={"MANTA","HYDRA","KRAKEN"};
-        return names[bosses%3];
+        return names[arena.active?arena.kind:bosses%3];
     }
     int zone(double meters)const{
         meters+=opt.level==2?1000:opt.level==3?5000:0;
@@ -160,6 +164,11 @@ struct Game {
     const char* hint(bool touch=false)const{
         auto g=upcoming();
         if(!g)return "";
+        if(g->kind==TURRET){
+            if(g->fighter.fired&&!g->fighter.resolved)return touch?"UP OR DOWN":"W OR S";
+            if(g->disabled||g->fighter.resolved)return "CLEAR";
+            return touch?"FIRE / MISSILE":"J FIRE / K MISSILE";
+        }
         if(g->kind==FIGHTER){
             auto& f=g->fighter;
             if(f.fired&&!f.resolved)return (f.impact-f.progress)*f.approach/speed<.37f?(touch?"ROLL NOW":"SHIFT NOW"):"MOVE";
@@ -172,7 +181,6 @@ struct Game {
         if(g->kind==SECRET)return (touch?"DOWN  SHORTCUT":"S  SHORTCUT");
         if(g->lane>0)return (touch?"UP  JUMP":"W  JUMP");
         if(g->lane<0)return (touch?"DOWN  DIVE":"S  DIVE");
-        if(g->kind==BOSS)return "HIT THE CORE";
         if(g->kind==SPLIT)return (touch?"UP COINS  DN TUNNEL":"W COINS  S TUNNEL");
         if(g->kind==MISSILE||g->kind==DRONE)return "FIRE OR DODGE";
         if(g->kind==MINE)return "FIRE OR BOOST";
@@ -216,12 +224,23 @@ struct Game {
         Beat beat=route(i);
         Gate g;
         g.z=z;g.id=i;g.kind=beat.kind;g.x=beat.lane*3.7f;
+        // Preserve authored lane changes and leave time to line up or climb.
+        if(mode!=TITLE&&opt.discipline!=BOSS_RUSH&&!inBoss()&&i>=nextTurret&&
+           (g.kind==OPEN||g.kind==ROCK||g.kind==MINE||g.kind==FREIGHT)){
+            float approach=clamp(baseSpeed(tierAt(dist+z+150))*1.55f*2.f,79,124);
+            float depth=course.back().z+approach;
+            if(opt.level||dist+depth<nextArena){
+                g.kind=TURRET;
+                z=g.z=depth;
+                nextTurret=i+14;
+            }
+        }
         // Replace occasional open gates, keeping the authored lane and giving
         // even the fastest boosted Comet time to line up after the prior gate.
         if(mode!=TITLE&&opt.discipline!=BOSS_RUSH&&!inBoss()&&g.kind==OPEN&&i>=nextBarrier){
             float approach=baseSpeed(tierAt(dist+z+150))*1.55f*1.45f;
             float depth=high(z,course.back().z+approach);
-            if(opt.level||dist+depth<5000.*(bosses+1)){
+            if(opt.level||dist+depth<nextArena){
                 g.kind=BARRIER;
                 z=g.z=depth;
                 nextBarrier=i+9;
@@ -231,27 +250,11 @@ struct Game {
            (g.kind==ROCK||g.kind==DRONE||g.kind==MINE)){
             float approach=baseSpeed(tierAt(dist+z+400))*1.55f*3.f;
             float depth=course.back().z+approach;
-            if((opt.level&&!(opt.level==3&&i>=32))||(!opt.level&&dist+depth<5000.*(bosses+1))){
+            if(opt.level||dist+depth<nextArena){
                 g.kind=FIGHTER;
                 g.fighter.approach=approach;
                 z=g.z=depth;
                 nextFighter=i+12;
-            }
-        }
-        bool encounter=opt.discipline==BOSS_RUSH||
-            (opt.level==3?i>=32&&bosses==0:!opt.level&&dist+z>=5000.*(bosses+1));
-        if(encounter&&!inBoss()){bossStart=i;bossHP=3;}
-        if(inBoss()){
-            g.kind=BOSS;
-            unsigned step=i-bossStart;
-            // Sweep out from center, then reverse. Attack targets alternate height.
-            static const int sweep[]={0,1,2,1,0,-1,-2,-1};
-            g.x=sweep[step%8]*3.7f;
-            g.lane=step%3==1?1:step%3==2&&bosses>0?-1:0;
-            // Telegraph a strike between exposed cores. Each encounter has a signature attack.
-            if(step%2){
-                const Hazard attacks[][3]={{MISSILE,WAVE,DRONE},{BLADE,BRIDGE,TORNADO},{LASER,BREACH,ELECTRIC}};
-                g.kind=attacks[bosses%3][(step/2)%3];g.lane=0;
             }
         }
         float last=course.empty()?0:course.back().x;
@@ -276,7 +279,7 @@ struct Game {
         g.danger=g.x+side*4.8f;
         g.half=1.1f;g.bottom=-2;g.top=7;
         switch(g.kind){
-            case BARRIER:g.danger=g.x;g.bottom=.15f;g.top=2.35f;break;
+            case TURRET:case BARRIER:g.danger=g.x;g.bottom=.15f;g.top=2.35f;break;
             case WAVE:case LASER:case ELECTRIC:
                 g.lane=1;g.danger=0;g.half=11;
                 g.top=g.kind==WAVE?2.2f:1.92f;
@@ -304,6 +307,7 @@ struct Game {
         best=record;mode=next;energy=.45f;speed=next==TITLE?18.f:cruise();
         runSeed=opt.level?unsigned(opt.level)*541u:trackSeed?trackSeed:++nonce;
         hull=maxHull();remaining=500.f/cruise()+3;
+        if(next==PLAY&&opt.discipline==BOSS_RUSH){enterArena(0);return;}
         float z=next==TITLE?24.f:high(40,speed*1.5f);
         do{addGate(z);z=course.back().z+(next==TITLE?31.f:spacing());}while(z<190||course.size()<3);
     }
@@ -376,6 +380,19 @@ struct Game {
         }
     }
     void animate(Gate& g,float dt){
+        if(g.kind==TURRET&&!g.bypassed&&upcoming()==&g){
+            // A full-width surface pulse persists after its emitter is destroyed.
+            auto& pulse=g.fighter;
+            if(!g.disabled&&g.z<=64)g.locked=true;
+            if(!g.disabled&&!pulse.fired&&g.z<=Gate::pulseLaunch){
+                pulse.fired=true;audio.play(LAUNCH);
+            }
+            if(pulse.fired&&!pulse.resolved&&g.z<=Gate::pulseImpact){
+                pulse.resolved=true;
+                if(altitude()>=g.bottom&&altitude()<=g.top)crash(g);
+                else announce("PULSE EVADED",award(150*mult()));
+            }
+        }
         if(g.kind==FIGHTER&&!g.bypassed&&upcoming()==&g)intercept(g);
         if(g.kind==BARRIER&&g.destroyed)
             g.opening=low(1,g.opening+dt*high(4.5f,2*speed/high(g.z,.1f)));
@@ -385,8 +402,8 @@ struct Game {
         if(powers[EMP]>0&&g.z<100&&(g.kind==LASER||g.kind==DRONE||g.kind==ELECTRIC||
                 g.kind==MINE||g.kind==MISSILE||g.kind==BLADE))g.disabled=true;
         switch(g.kind){
-            case WALL:case BOSS:
-                g.gap=mix(g.kind==BOSS?2.8f:2.52f,6.f,smooth(g.z/55));break;
+            case WALL:
+                g.gap=mix(2.52f,6.f,smooth(g.z/55));break;
             case WAVE:g.top=2.36f+.5f*std::sin(g.phase);break;
             case BREACH:g.top=3.5f+1.62f*std::sin(g.phase);break;
             case ROCK:g.bottom=9*smooth((g.z-12)/32);g.top=g.bottom+3.3f;break;
@@ -408,11 +425,11 @@ struct Game {
     }
     // Signed clearance of the jet's core. Resolve impact and near miss from one boundary.
     float clearance(const Gate& g)const{
-        if(g.disabled||g.kind==OPEN||g.kind==RAMP||g.kind==SECRET||g.kind==FIGHTER)return 100;
+        if(g.disabled||g.kind==OPEN||g.kind==RAMP||g.kind==SECRET||g.kind==FIGHTER||g.kind==TURRET)return 100;
         if(g.kind==BARRIER)return -1;
-        if(g.kind==WALL||g.kind==BOSS){
+        if(g.kind==WALL){
             float horizontal=g.gap-std::fabs(x-g.x)-.45f;
-            return g.kind==WALL?high(horizontal,high(-altitude(),altitude()-4.08f)-.25f):low(horizontal,1.45f-std::fabs(altitude()-g.gy()));
+            return high(horizontal,high(-altitude(),altitude()-4.08f)-.25f);
         }
         if(g.kind==BLADE){
             // Test the rotating spokes in the same frame as the rendered rotor.
@@ -460,14 +477,7 @@ struct Game {
             audio.play(IMPACT);announce("HULL HIT");burst(V(x,altitude(),0),pink,67);
         }
     }
-    void strikeBoss(){
-        if(--bossHP>0){announce("CORE HIT");return;}
-        ++bosses;coins+=10;announce("BOSS DOWN",award(2000));
-        burst(V(x,altitude(),2),gold,85);
-        if(opt.discipline==BOSS_RUSH&&bosses<goal()){bossStart=sequence;bossHP=3;return;}
-        // Retire buffered attack walls, retaining their gates as a recovery stretch.
-        for(auto& g:course)if(g.live&&g.kind==BOSS)g.kind=OPEN;
-    }
+    #include "arena.inl"
     void resolve(Gate& g,bool demo){
         g.live=false;
         float dx=std::fabs(x-g.x),dy=std::fabs(altitude()-g.gy());
@@ -499,13 +509,12 @@ struct Game {
         audio.play(perfect?PERFECT:PICKUP);
         burst(V(x,altitude(),0),perfect?gold:mint,28);
         if(margin>=.78f)announce(risky?"RISK BONUS":sky?"SKY ROUTE":perfect?"PERFECT":"GATE",points);
-        if(g.kind==BOSS)strikeBoss();
         if(g.kind==SECRET||tunnel){
             if(!tunnel)coins+=3;
             energy=1;
             // The submerged shortcut bypasses the next obstacle but retains its score gate.
             for(auto& next:course)if(next.live){
-                if(next.kind!=BOSS)next.disabled=next.bypassed=true;
+                next.disabled=next.bypassed=true;
                 break;
             }
             if(opt.discipline==TIME_ATTACK)remaining+=2;
@@ -535,7 +544,7 @@ struct Game {
         }
     }
     // A harmless range drone precedes open gates. Other targets are the actual
-    // hazards, not the scoring rings or the boss fly-through cores.
+    // hazards. Arena targets use a separate world coordinate system.
     static V targetPoint(const Gate& g){
         if(g.kind==FIGHTER)return g.fighter.position;
         return g.kind==OPEN?V(g.x,1.25f,g.z-9):V(g.danger,(g.bottom+g.top)*.5f,g.z);
@@ -543,11 +552,13 @@ struct Game {
     static bool shootable(const Gate& g){
         return g.live&&!g.disabled&&!g.destroyed&&
                (g.kind==OPEN||g.kind==MINE||g.kind==DRONE||g.kind==MISSILE||g.kind==BARRIER||
+                (g.kind==TURRET&&!g.fighter.resolved)||
                 (g.kind==FIGHTER&&g.fighter.progress>0&&g.fighter.progress<.8f));
     }
     const Gate* lockOn()const{
         for(const Gate& g:course)if(shootable(g)){
             V p=targetPoint(g);
+            if(g.kind==TURRET&&upcoming()==&g)return &g;
             if(g.kind==BARRIER){
                 if(&g==upcoming()&&p.z>3&&p.z<115)return &g;
                 break;
@@ -564,7 +575,7 @@ struct Game {
         missileCooldown=high(0,missileCooldown-dt);
         hitMarker=high(0,hitMarker-dt);
         auto lock=lockOn();
-        if(lock&&(lock->kind==BARRIER||lock->kind==FIGHTER)&&powers[PILOT]>0&&linedUp(targetPoint(*lock)))fire=true;
+        if(lock&&(lock->kind==BARRIER||lock->kind==FIGHTER||lock->kind==TURRET)&&powers[PILOT]>0&&linedUp(targetPoint(*lock)))fire=true;
         if(fire&&gunCooldown<=0){
             gunCooldown=.1f;
             auto frame=pose();
@@ -609,7 +620,7 @@ struct Game {
                     break;
                 }
                 if(diff.x*diff.x+diff.y*diff.y>1.21f)continue;
-                if(g.kind==FIGHTER){
+                if(g.kind==FIGHTER||g.kind==TURRET){
                     g.fighter.hull=shot.guided?0:g.fighter.hull-1;
                     if(g.fighter.hull>0){
                         shot.p.z=120;hitMarker=.09f;
@@ -622,9 +633,9 @@ struct Game {
                 shot.p.z=120;
                 hitMarker=.24f;
                 burst(p,gold,32);burst(p,pink,16);
-                if(g.kind==FIGHTER){
+                if(g.kind==FIGHTER||g.kind==TURRET){
                     burst(p,gold,56);
-                    announce("FIGHTER DOWN",award(500*mult()));
+                    announce(g.kind==TURRET?"TURRET DOWN":"FIGHTER DOWN",award(500*mult()));
                 }else if(g.kind==BARRIER)announce("BARRIER DOWN",award(200*mult()));
                 else announce(g.kind==MINE?"MINE DOWN":g.kind==MISSILE?"INTERCEPT":"DRONE DOWN",award(200*mult()));
                 audio.play(IMPACT);
@@ -642,6 +653,7 @@ struct Game {
         for(auto& timer:powers)timer=high(0,timer-dt);
         hit=high(0,hit-dt);flash=high(0,flash-dt*2.5f);notice=high(0,notice-dt);
         roll=high(0,roll-dt);rollCooldown=high(0,rollCooldown-dt);
+        if(inBoss()){arenaTick(dt,steer,burn,jump,dive,dodge,fire,missile);return;}
         bool turbo=powers[TURBO]>0;
         bool active=!demo&&(turbo||(burn&&energy>0));
         if(active&&!burning)audio.play(BOOST);
@@ -673,10 +685,12 @@ struct Game {
             }
         }
         bool lost=hull<=0||(opt.discipline==TIME_ATTACK&&remaining<=0);
-        bool won=goal()&&progress()>=goal()&&(opt.level!=3||bosses>0);
-        if(lost||won){
-            cleared=!lost;
-            mode=RESULT;page();audio.play(cleared?CLEAR:DEFEAT);
+        if(lost){finishRun(false);return;}
+        if(opt.level&&progress()>=goal())enterArena(opt.level-1);
+        else if(!opt.level&&dist>=nextArena){
+            int kind=(nextArena/5000-1)%3;
+            nextArena+=5000;
+            enterArena(kind);
         }
     }
 } game;

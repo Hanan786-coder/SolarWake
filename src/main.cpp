@@ -1,4 +1,4 @@
-// Solar Wake | C++17, OpenGL 3.3 core, GLFW. See README for controls.
+// Solar Wake | C++17, OpenGL 3.3 core, GLFW. See FLIGHT_GUIDE.md for controls.
 #include <ctime>
 #include <iterator>
 #include <algorithm>
@@ -68,6 +68,7 @@ uniform float travel;
 uniform int theme;
 uniform vec3 tint;
 uniform float dive,blend;
+uniform vec4 arenaView;
 uniform vec3 curveSin,curveCos;
 float hash(vec2 p){
     vec3 p3=fract(p.xyx*.1031);
@@ -92,6 +93,8 @@ float ridge(float x,float k){
            rowNoise(x*244.,k)*.003;
 }
 vec3 sky(vec2 p,bool mirror){
+    if(arenaView.w>0.)p.x=atan(p.x)+arenaView.z;
+    if(arenaView.w>0.)p.x=mod(p.x+3.14159265,6.2831853)-3.14159265;
     float h=p.y;
     float d=length(p-vec2(.0,.078));
     vec3 c;
@@ -167,6 +170,10 @@ void main(){
     if(p.y>=0.){frag=vec4(sky(p,false)*tint,1.);return;}
     float dep=eye.y/max(-p.y,.001);
     vec2 w=vec2(p.x*dep+eye.x,dep+eye.z+travel);
+    if(arenaView.w>0.){
+        float c=cos(arenaView.z),s=sin(arenaView.z);
+        w=arenaView.xy+mat2(c,-s,s,c)*w;
+    }
     vec2 q=w*vec2(.58,2.6);
     float t=view.w;
     float f=n(q+vec2(t*.6,-t*.8))*.54+n(q*2.31+vec2(3.,t))*.31+n(q*5.3-t)*.15;
@@ -182,6 +189,7 @@ void main(){
     c+=mix(vec3(1.32,.44,.095)*glint,vec3(.055,.55,.88)*glint+vec3(0.,.054,.071),theme==1?blend:0.);
     c+=vec3(.02,.11,.175)*smoothstep(.49,.81,f);
     c+=vec3(.05,.32,.46)*smoothstep(.74,.86,f);
+    if(arenaView.w>0.){frag=vec4(c*tint,1.);return;}
     // A pair of wakes skims along the edges of the course.
     float z=dep+eye.z;
     vec3 k=6.2831853/vec3(168.,105.,60.);
@@ -419,7 +427,7 @@ struct Options {
 
 #include "profile.inl"
 const char* courses[]={"ENDLESS","CAMPAIGN 1","CAMPAIGN 2","CAMPAIGN 3","TIME ATTACK","SURVIVAL","BOSS RUSH","ZEN"};
-const char* objectives[]={"OUTRUN THE LEVIATHAN","PASS 12 GATES","COLLECT 20 COINS","30 GATES AND ONE BOSS",
+const char* objectives[]={"OUTRUN THE LEVIATHAN","12 GATES THEN MANTA","20 COINS THEN HYDRA","30 GATES THEN KRAKEN",
                           "BEAT EACH 500 M TIMER","ONE HIT ENDS THE RUN","DEFEAT 3 BOSSES","EXPLORE WITHOUT DAMAGE"};
 const char* difficultyNames[]={"BEGINNER","INTERMEDIATE","ADVANCED","EXPERT","INSANE","NIGHTMARE"};
 const char* zoneNames[]={"SUNSET COAST","NEON HARBOR","CRYSTAL CANYON","CYBER CITY","STORM OCEAN",
@@ -518,12 +526,14 @@ enum Mode {TITLE,PLAY,PAUSED,RESULT};
 #include "rewards.inl"
 #include "maps.inl"
 #include "hazards.inl"
+#include "guardians.inl"
+#include "arena_art.inl"
 
 void gates(){
     for(auto& g:game.course){
         if(g.z< -5||g.z>132)continue;
         if(g.kind==BARRIER&&!g.disabled)continue;
-        if(g.lane||(!g.bypassed&&g.kind==SPLIT)||g.kind==SECRET||g.kind==BOSS)continue;
+        if(g.lane||(!g.bypassed&&g.kind==SPLIT)||g.kind==SECRET)continue;
         V center(g.x,1.25f,g.z);
         V light=g.live?mint*2.55f:ice*.6f;
         // Segmented arch, inset running lights and moving ticks.
@@ -558,6 +568,7 @@ void particles(){
         V a=s.p,b=a+s.speed*.044f;
         fx.beam(a,b,.039f+s.life*.061f,s.col,low(1,s.life*4));
     }
+    if(game.inBoss())return;
     for(int i=0;i<112;i++){
         float y=noise(i+434)*7+.15f;
         float x=noise(i+672)*30-15;
@@ -875,7 +886,7 @@ void gunsight(V eye,float lens,float edge){
     if(lock){
         V t=project(target.x,target.y);
         float size=clamp(scale*(lock->kind==FIGHTER?2.22f:1.65f),.028f,.102f);
-        if(lock->kind==FIGHTER){
+        if(lock->kind==FIGHTER||lock->kind==TURRET){
             for(int i=0;i<4;i++){
                 float x=t.x+(i-2)*.021f;
                 rect(x,t.y+size+.008f,x+.019f,t.y+size+.015f,dark);
@@ -911,13 +922,14 @@ void gunsight(V eye,float lens,float edge){
     rect(edge-.226f,.129f,edge-.226f*game.missileCooldown/Game::reload,.133f,ready?mint:ice);
 }
 
+#include "arena_hud.inl"
 void drawInterface(V eye,float lens){
     Game& g=game;
     if(g.mode!=PLAY){drawMenu();return;}
     char buf[96],clock[32];
     g.clockText(clock,sizeof clock);
     float edge=low(aspect*.5f-.054f,1.1f);
-    gunsight(eye,lens,edge);
+    if(!g.inBoss())gunsight(eye,lens,edge);
     V aqua(.29f,1,.91f),coral(1,.34f,.39f),cream(1,.84f,.48f);
     rect(-aspect*.5f,.848f,aspect*.5f,1,V(.013f,.01f,.07f),.44f);
     label("SCORE",-edge,.935f,.014f,aqua,.128f,0,1.3f,-1);
@@ -939,10 +951,13 @@ void drawInterface(V eye,float lens){
     }
     if(opt.discipline==TIME_ATTACK)std::snprintf(clock,sizeof clock,"%.1f S",g.remaining);
     label(clock,0,.914f,.032f,opt.discipline==TIME_ATTACK&&g.remaining<5?coral:white,.14f,.1f);
-    std::snprintf(buf,sizeof buf,"%.2f KM",g.dist/1000.);
+    if(g.inBoss()&&opt.discipline==TIME_ATTACK)std::snprintf(buf,sizeof buf,"TIME HELD");
+    else if(g.inBoss()&&opt.discipline==BOSS_RUSH)std::snprintf(buf,sizeof buf,"BOSS %d / 3",g.arena.kind+1);
+    else std::snprintf(buf,sizeof buf,"%.2f KM",g.dist/1000.);
     label(buf,0,.875f,.017f,aqua,.13f,.08f,1.07f);
     rect(-edge,.848f,edge,.851f,white,.22f);
     rect(-aspect*.5f,.786f,aspect*.5f,.848f,dark,.62f);
+    if(g.inBoss()){arenaHud(eye,lens,edge);return;}
     if(g.goal()){
         rect(-edge,.848f,mix(-edge,edge,low(1,float(g.progress())/g.goal())),.852f,aqua);
         const char* target=opt.discipline==BOSS_RUSH?"BOSSES":opt.level==2?"COINS":"GATES";
@@ -959,11 +974,11 @@ void drawInterface(V eye,float lens){
         std::snprintf(buf,sizeof buf,"%s %.0f",powerNames[i],std::ceil(g.powers[i]));
         label(buf,-edge,y,.013f,cream,.14f,0,1,-1);
     }
-    if(g.inBoss()||g.pursuit>0){
+    if(g.pursuit>0){
         rect(edge-.214f,.704f,edge+.008f,.761f,dark,.85f);
-        label(g.inBoss()?g.enemy():"LEVIATHAN",edge,.733f,.014f,white,.14f,0,1,1);
+        label("LEVIATHAN",edge,.733f,.014f,white,.14f,0,1,1);
         rect(edge-.2f,.714f,edge,.721f,white,.24f);
-        rect(edge-.2f,.714f,edge-.2f+.2f*(g.inBoss()?g.bossHP/3.f:g.pursuit),.721f,coral);
+        rect(edge-.2f,.714f,edge-.2f+.2f*g.pursuit,.721f,coral);
     }
     // Lateral guidance stays readable when a bend hides the next marker.
     if(auto target=g.upcoming()){
@@ -995,7 +1010,10 @@ void drawInterface(V eye,float lens){
     rect(edge-.226f,.044f,edge,.049f,dark,.92f);
     rect(edge-.226f,.044f,edge-.226f+.226f*low(1,g.speed/110.f),.049f,g.boost>.35f?coral:aqua);
     auto next=g.upcoming();
-    if(next&&next->kind==FIGHTER&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
+    if(next&&next->kind==TURRET&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
+        rect(-.22f,.704f,.22f,.756f,dark,.88f);
+        label(next->locked?"CLIMB OR DIVE":"SEA TURRET",0,.724f,.017f,next->locked?coral:cream);
+    }else if(next&&next->kind==FIGHTER&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
         rect(-.22f,.704f,.22f,.756f,dark,.88f);
         if(next->locked){
             auto& f=next->fighter;
@@ -1017,7 +1035,7 @@ void drawInterface(V eye,float lens){
         label(g.message,0,y,.023f,col,.145f,.14f);
     }else if(g.t<1.2){
         rect(-.214f,.709f,.214f,.756f,dark,.8f);
-        label(g.inBoss()?"FLY INTO THE CORE":touchControls?"HOLD FIRE TO SHOOT":"J  CANNON     K  MISSILE",0,.724f,.017f,white);
+        label(touchControls?"HOLD FIRE TO SHOOT":"J  CANNON     K  MISSILE",0,.724f,.017f,white);
     }
 }
 
@@ -1121,16 +1139,20 @@ struct Renderer {
         }
         Game& g=game;
         world.v.clear();fx.v.clear();hud.v.clear();
-        scenery();gates();drawHazards();jet();particles();drawShots();
+        if(g.inBoss())drawArena();
+        else {scenery();gates();drawHazards();}
+        jet();particles();drawShots();
         float shake=g.hit*g.hit*.18f;
         V eye(g.x*.79f+shake*std::sin(g.t*71),3.96f+(g.lift<0?1.f:.69f)*g.lift+shake*std::cos(g.t*60),-8.65f);
         float lens=(g.mode==TITLE?.868f:.945f-.045f*(g.cruise()-25.f)/35.f)-.096f*g.boost;
+        if(g.inBoss()){eye.y=g.arena.player.y+2.85f;lens=.84f-g.boost*.07f;}
         drawInterface(eye,lens);
         float curveS[3],curveC[3];
         const float amp[]={8.6f,3.8f,1.3f},offset[]={.4f,1.7f,-.9f},period[]={168,105,60};
         for(int i=0;i<3;i++){
             float phase=float(std::fmod(g.dist,8400.))*(TAU/period[i])+offset[i];
-            curveS[i]=amp[i]*std::sin(phase);curveC[i]=amp[i]*std::cos(phase);
+            curveS[i]=g.inBoss()?0:amp[i]*std::sin(phase);
+            curveC[i]=g.inBoss()?0:amp[i]*std::cos(phase);
         }
         auto camera=[&](GLuint pr){
             glUseProgram(pr);
@@ -1158,11 +1180,16 @@ struct Renderer {
         float fade=zoneBlend();
         V tint=lerp(skies[from],skies[to],fade);
         int special=(from==5||from==8)?from:to;
+        if(g.inBoss()){
+            special=g.arena.kind==1?5:g.arena.kind==2?8:0;fade=1;
+            tint=g.arena.kind==0?V(.74f,.86f,.98f):g.arena.kind==1?V(.77f,.95f,1.1f):V(.71f,.62f,.91f);
+        }
+        glUniform4f(glGetUniformLocation(ocean,"arenaView"),g.arena.player.x,g.arena.player.z,g.arena.heading,g.inBoss()?1.f:0.f);
         glUniform3f(glGetUniformLocation(ocean,"tint"),tint.x,tint.y,tint.z);
         glUniform1f(glGetUniformLocation(ocean,"dive"),smooth(-g.lift*.5f));
         glUniform1i(glGetUniformLocation(ocean,"theme"),special==5?1:special==8?2:0);
-        glUniform1f(glGetUniformLocation(ocean,"blend"),from==to?1:special==from?1-fade:fade);
-        glUniform1f(glGetUniformLocation(ocean,"travel"),float(std::fmod(g.dist,8192.)));
+        glUniform1f(glGetUniformLocation(ocean,"blend"),g.inBoss()||from==to?1:special==from?1-fade:fade);
+        glUniform1f(glGetUniformLocation(ocean,"travel"),g.inBoss()?0.f:float(std::fmod(g.dist,8192.)));
         quad(mirror.texture);
         glDepthFunc(GL_LESS);glUseProgram(geo);
         glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
