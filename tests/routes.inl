@@ -12,6 +12,14 @@ void testRoutes(){
     // then the same seeds with autopilot. Disable pickups that might mask collisions.
     bool covered[48]={};
     auto fly=[&](Game& run,bool pilot){
+        if(run.inBoss()){
+            auto& a=run.arena;
+            float yaw=a.yawError(),dy=a.target().y-a.player.y;
+            if(pilot)run.powers[PILOT]=1;
+            run.tick(dt,(yaw>.06f)-(yaw<-.06f),false,dy>1,dy<-1,
+                     a.incoming>0||a.laser>.42f,true,true);
+            return;
+        }
         auto target=run.upcoming();
         assert(target);
         unsigned id=target->id;
@@ -20,7 +28,7 @@ void testRoutes(){
         for(float& timer:run.powers)timer=0;
         if(pilot)run.powers[PILOT]=1;
         run.energy=1;
-        bool fire=!pilot&&(target->kind==BARRIER||target->kind==FIGHTER)&&!target->disabled;
+        bool fire=!pilot&&(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
         run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0,false,fire);
         assert(run.hull==run.maxHull());
         assert(run.gates==int(id)+(run.upcoming()->id!=id));
@@ -31,11 +39,11 @@ void testRoutes(){
         for(bool pilot:{false,true}){
             Game run;
             run.reset(PLAY,149u+difficulty*1027u);
-            while(run.dist<12100&&run.mode==PLAY){
+            while(run.dist<12100&&run.mode==PLAY&&run.t<360){
                 covered[run.currentSection]=true;
                 fly(run,pilot);
             }
-            assert(run.mode==PLAY&&run.bosses==2&&run.tier()==5);
+            assert(run.mode==PLAY&&run.dist>=12100&&!run.inBoss()&&run.bosses==2&&run.tier()==5);
         }
     }
     for(bool seen:covered)assert(seen);
@@ -44,9 +52,9 @@ void testRoutes(){
         opt.level=stage==4?0:stage;
         Game run;
         run.reset(PLAY,120u);
-        while(run.mode==PLAY&&run.t<100)fly(run,false);
+        while(run.mode==PLAY&&run.t<180)fly(run,false);
         assert(run.cleared&&run.progress()>=run.goal());
-        if(stage>=3)assert(run.bosses==(stage==3?1:3));
+        assert(run.bosses==(stage==4?3:1));
     }
     opt=originalOptions;profile=originalProfile;
 }

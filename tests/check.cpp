@@ -44,6 +44,20 @@ void testLog(){
         change(nullptr,COURSE,1);
     }
     assert(selection()==0);
+    opt.discipline=CAMPAIGN;opt.level=1;
+    startRun(PLAY);
+    game.gates=12;
+    game.tick(1.f/120,0,false);flight.update();
+    assert(game.inBoss()&&!profile.clears);
+    int earned=profile.earned;
+    game.bossHP=1;
+    for(int i=0;i<400&&game.mode==PLAY;i++){
+        game.tick(1.f/120,0,false,false,false,false,true);
+        flight.update();
+    }
+    assert(game.mode==RESULT&&game.cleared&&game.bosses==1);
+    flight.update();flight.flush();reload.load(path);
+    assert(reload.clears==1&&reload.earned==earned+10);
     for(auto name:{"SolarWake-settings.txt","SolarWake-best.txt","SolarWake-pilot.txt"})
         fs::remove(root/name);
     fs::remove(root);
@@ -154,7 +168,7 @@ void testWeapons(){
     opt.discipline=BOSS_RUSH;
     run.reset(PLAY,47);
     fire(42);
-    assert(run.bossHP==3&&!run.course.front().destroyed);
+    assert(run.inBoss()&&run.bossHP<run.arena.maxHP&&run.course.empty());
 }
 
 void testBarrier(){
@@ -215,10 +229,87 @@ void testFighter(){
     }
 }
 
+void setupTurret(Game& run){
+    run.reset(PLAY,47);
+    auto& g=run.course.front();
+    g.kind=TURRET;g.x=0;g.z=80;Game::configure(g);
+    for(size_t i=1;i<run.course.size();i++)run.course[i].z+=160;
+    run.pickups.clear();
+}
+void testTurrets(){
+    opt=Options();opt.volume=0;opt.discipline=CAMPAIGN;opt.level=1;
+    Game run;run.reset(PLAY,47);
+    while(run.course.size()<8)run.addGate(run.course.back().z+run.spacing());
+    assert(run.course[7].kind==TURRET);
+    for(int tactic=0;tactic<6;++tactic){
+        setupTurret(run);
+        for(int i=0;i<330;++i){
+            const auto& g=run.course.front();
+            bool launch=tactic==4||(tactic==5&&g.fighter.fired);
+            run.tick(1.f/120,0,false,tactic==1&&g.locked,tactic==2&&g.locked,false,
+                     tactic==3&&!g.destroyed,launch&&!g.destroyed);
+        }
+        const auto& g=run.course.front();
+        assert(g.destroyed==(tactic>=3));
+        assert(g.fighter.resolved==(tactic<3||tactic==5));
+        assert(run.hull==run.maxHull()-(tactic==0||tactic==5));
+        assert(run.score==(tactic>=3?500:tactic?150:0));
+    }
+}
+
+void testArenas(){
+    constexpr float dt=1.f/120;
+    Game run;
+    for(int level=1;level<=3;level++){
+        opt=Options();opt.volume=0;opt.discipline=CAMPAIGN;opt.level=level;
+        run.reset(PLAY);
+        if(level==2)run.coins=20;else run.gates=run.goal();
+        run.tick(dt,0,false);
+        assert(run.inBoss()&&run.arena.kind==level-1&&!run.cleared);
+        double dist=run.dist;
+        run.mode=PAUSED;run.tick(dt,1,true,true);
+        assert(run.arena.time==0&&run.dist==dist);
+        run.mode=PLAY;
+        for(int j=0;j<365;j++)run.tick(dt,1,false,true);
+        assert(run.arena.heading>TAU&&run.arena.player.y>20&&run.dist==dist);
+        if(level==3)assert(run.arena.shielded()&&!run.arena.exposed);
+        run.hull=1;run.arenaDamage();run.tick(dt,0,false);
+        assert(run.mode==RESULT&&!run.cleared&&!run.bosses);
+        run.reset(PLAY);
+        assert(!run.inBoss()&&run.gates==0&&run.coins==0);
+    }
+    for(int mode:{TIME_ATTACK,ZEN,SURVIVAL}){
+        opt.level=0;opt.discipline=mode;
+        run.reset(PLAY,47);run.dist=4999.99;run.nextCheckpoint=5000;
+        run.tick(dt,0,false);
+        assert(run.inBoss()&&run.arena.kind==0);
+        float clock=run.remaining;double dist=run.dist;
+        auto depth=run.course.front().z;
+        for(int j=0;j<90;j++)run.tick(dt,0,false);
+        assert(run.remaining==clock&&run.dist==dist&&run.course.front().z==depth);
+        if(mode==SURVIVAL){
+            for(int j=0;j<900&&run.mode==PLAY;j++)run.tick(dt,0,false);
+            assert(run.mode==RESULT&&!run.hull);
+            continue;
+        }
+        if(mode==ZEN){
+            for(int j=0;j<80&&run.inBoss();j++)run.tick(dt,0,true,false,false,true);
+            assert(!run.bosses&&!run.coins&&!run.score);
+        }else{
+            run.bossHP=1;
+            for(int j=0;j<400&&run.inBoss();j++)run.tick(dt,0,false,false,false,false,true,true);
+            assert(run.bosses==1&&run.coins==10&&run.score==2000);
+        }
+        assert(!run.inBoss()&&run.remaining==clock&&run.dist==dist);
+        assert(run.upcoming()->z>=run.speed*1.6f&&run.nextArena==10000);
+    }
+    opt=Options();opt.volume=0;
+}
+
 void testHazards(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,12);
-    for(int kind=LASER;kind<=BOSS;kind++){
+    for(int kind=LASER;kind<=SECRET;kind++){
         Gate g;g.kind=Hazard(kind);
         Game::configure(g);run.animate(g,.01f);
         run.x=g.x;run.lift=g.gy()-1.25f;
@@ -226,7 +317,7 @@ void testHazards(){
         if(g.kind==SECRET||g.kind==RAMP)continue;
         g.disabled=false;
         run.lift=0;run.x=g.danger;
-        if(g.kind==BOSS||g.kind==WALL)run.x=g.x+5;
+        if(g.kind==WALL)run.x=g.x+5;
         else if(g.kind==SPLIT)run.x+=2.45f;
         else if(g.kind==LASER)run.lift=g.bottom-1.f;
         assert(run.clearance(g)<=0);
@@ -304,6 +395,7 @@ void renderCheck(bool capture){
     for(int i=0;i<9;i++){
         game.reset(PLAY);
         game.dist=i==0?0:i==1?530:i*1000-890;
+        game.nextArena=10000;
         assert(game.zone(game.dist)==i);
         for(int j=0;j<8;j++)frame();
         glFinish();double t=glfwGetTime();
@@ -314,18 +406,31 @@ void renderCheck(bool capture){
         std::cout<<zoneNames[i]<<" "<<(glfwGetTime()-t)*25<<" ms "<<world.v.size()<<" vertices\n";
         frame(i);
     }
-    opt.discipline=BOSS_RUSH;game.reset(PLAY);frame(15);
-    for(int i=0;i<125;i++)game.tick(1.f/120,0,false);
-    frame(16);
+    setupTurret(game);
+    for(int i=1;i<=250;i++){
+        game.tick(1.f/120,0,false);
+        if(i==145)frame(51);
+        if(i==250)frame(52);
+    }
+    opt.discipline=BOSS_RUSH;
+    for(int kind=0;kind<3;kind++){
+        game.reset(PLAY);game.enterArena(kind);
+        for(int i=0;i<175;i++)game.tick(1.f/120,0,false);
+        frame(60+kind);
+        game.arena.phase=game.arena.period-.4f;
+        for(int i=0;i<75;i++)game.tick(1.f/120,0,false);
+        frame(63+kind);
+        touchControls=true;frame(66+kind);touchControls=false;
+        game.arena.dying=.53f;frame(69+kind);
+    }
     opt.discipline=ENDLESS;
-    for(int i=1;i<=BOSS;i++){
+    for(int i=1;i<=SECRET;i++){
         game.reset(PLAY,47);
         auto& g=game.course.front();
         g.kind=Hazard(i);g.z=12;
         Game::configure(g);
         game.pickups.clear();
         if(i==SPLIT)for(int j=0;j<4;j++)game.pickups.push_back({0,4.45f,12.f-j*2.5f});
-        if(i==BOSS)game.bossHP=3;
         game.animate(g,.01f);
         game.lift=g.lane<0?-2.2f:g.lane>0?3.2f:0;
         if(i==MISSILE)game.pursuit=.9f;
@@ -340,7 +445,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testShip();testWeapons();testBarrier();testFighter();testHazards();testRoutes();
+    testLog();testControls();testShip();testWeapons();testBarrier();testFighter();testTurrets();testArenas();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }
