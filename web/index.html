@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Wake</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #07051a; color: #82fff0; font: 16px system-ui; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #status { position: absolute; inset: 45% 10% auto; text-align: center; }
+</style>
+<canvas id="canvas" aria-label="Solar Wake. Use the arrow keys and Enter to select a flight."></canvas>
+<div id="status" role="status">Loading Solar Wake…</div>
+<script>
+  const canvas = document.querySelector('canvas');
+  const message = document.querySelector('#status');
+  var Module = {
+    canvas,
+    fail(text) { message.textContent = text; },
+    onAbort() { this.fail('Solar Wake stopped. Reload the page to try again.'); },
+    onRuntimeInitialized() { message.textContent = ''; }
+  };
+  window.addEventListener('keydown', event => {
+    if (['F11', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code))
+      event.preventDefault();
+  });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('webglcontextlost', () => Module.fail('Graphics context lost. Reload to resume.'));
+  if (canvas.getContext('webgl2', {alpha: false, antialias: true})?.getExtension('EXT_color_buffer_float')) {
+    const script = document.createElement('script');
+    script.src = 'SolarWake.js';
+    script.onerror = () => Module.fail('Game download failed. Reload to try again.');
+    document.body.append(script);
+  } else {
+    Module.fail('Solar Wake needs WebGL 2 with HDR support. Check browser hardware acceleration.');
+  }
+</script>
+</html>

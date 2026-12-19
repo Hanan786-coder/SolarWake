@@ -47,7 +47,7 @@ struct Profile {
             bank,jet,paint,trail,upgrade,owned[0],owned[1],owned[2],mission,progress,medals,clears,
             day,daily,meters,earned,topChain)>0;
         for(auto record:records)ok=std::fprintf(f,"%lld ",record)>0&&ok;
-        file.failed=std::fclose(f)!=0||!ok;
+        file.failed=!file.finishWrite(f)||!ok;
         dirty=file.failed;
     }
     void refresh(){

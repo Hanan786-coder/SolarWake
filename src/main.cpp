@@ -1,7 +1,14 @@
 // Solar Wake | C++17, OpenGL 3.3 core, GLFW. See README for controls.
 #include <ctime>
 #include <algorithm>
+#ifdef __EMSCRIPTEN__
+#define GLFW_INCLUDE_NONE
+#include <GLES3/gl3.h>
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#else
 #include <glad/glad.h>
+#endif
 #include <GLFW/glfw3.h>
 #include <cmath>
 #include <cstdio>
@@ -10,6 +17,9 @@
 #include <vector>
 
 namespace wake {
+#ifdef __EMSCRIPTEN__
+#include "browser.inl"
+#endif
 const float PI=3.14159265f, TAU=2*PI;
 float low(float a,float b){return a<b?a:b;}
 float high(float a,float b){return a>b?a:b;}
@@ -321,7 +331,19 @@ struct ScoreFile {
         return std::fopen(path.data(),mode);
 #endif
     }
+    bool finishWrite(std::FILE* f){
+        if(std::fclose(f)!=0)return false;
+#ifdef __EMSCRIPTEN__
+        return persistFile(path.data());
+#else
+        return true;
+#endif
+    }
     void setPath(const char* executable,const char* filename){
+#ifdef __EMSCRIPTEN__
+        executable="";
+        restoreFile(filename);
+#endif
         const char* name=executable;
         for(const char* p=executable;*p;++p)
             if(*p=='/'||*p=='\\')name=p+1;
@@ -354,7 +376,7 @@ struct ScoreFile {
         bool ok=false;
         if(file){
             bool written=std::fprintf(file,"%lld\n",value)>0;
-            ok=std::fclose(file)==0&&written;
+            ok=finishWrite(file)&&written;
         }
         if(!ok&&!failed)std::cerr<<"Could not save personal best to "<<path.data()<<'\n';
         failed=!ok;
@@ -389,7 +411,7 @@ struct Options {
         storage.failed=true;
         if(!f)return;
         bool ok=std::fprintf(f,"SW1 %d %d %d %d %d %d %d\n",level,difficulty,volume,pace,brightness,int(fullscreen),discipline)>0;
-        storage.failed=std::fclose(f)!=0||!ok;
+        storage.failed=!storage.finishWrite(f)||!ok;
     }
 } opt;
 
@@ -454,23 +476,30 @@ struct Audio {
     void stop(){
 #ifdef _WIN32
         PlaySoundA(nullptr,nullptr,0);
+#elif defined(__EMSCRIPTEN__)
+        EM_ASM({ if(Module.voice) Module.voice.stop(); });
 #endif
     }
     // Rebuild only after stopping playback, since WinMM borrows the samples.
     void prepare(){
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
         if(volume==opt.volume)return;
         for(int i=0;i<CUE_COUNT;++i)clips[i].build(Cue(i));
         volume=opt.volume;
 #endif
     }
     void play(Cue cue){
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
         stop();
         if(!opt.volume)return;
         prepare();
+#ifdef __EMSCRIPTEN__
+        auto& wav=clips[cue].wav;
+        failed=!playSamples(cue,volume,wav.data()+44,(wav.size()-44)/2);
+#else
         // SND_ASYNC | SND_NODEFAULT | SND_MEMORY
         failed=PlaySoundA(clips[cue].wav.data(),nullptr,0x0007UL)==0;
+#endif
 #else
         (void)cue;
 #endif
@@ -776,7 +805,7 @@ void drawMenu(){
     }
     if(!results){
         if(nav.page==OPTIONS){
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
             const char* tip=audio.failed?"AUDIO DEVICE UNAVAILABLE":"CHANGES SAVE AUTOMATICALLY";
 #else
             const char* tip="SOUND REQUIRES WINDOWS";
@@ -978,7 +1007,13 @@ GLuint program(const char* vs,const char* fs){
     for(int i=0;i<2;i++){
         GLuint shader=glCreateShader(i?GL_FRAGMENT_SHADER:GL_VERTEX_SHADER);
         const char* source=i?fs:vs;
-        glShaderSource(shader,1,&source,nullptr);glCompileShader(shader);
+#ifdef __EMSCRIPTEN__
+        const char* parts[]={"#version 300 es\nprecision highp float;\nprecision highp int;\n",std::strchr(source,'\n')};
+        glShaderSource(shader,2,parts,nullptr);
+#else
+        glShaderSource(shader,1,&source,nullptr);
+#endif
+        glCompileShader(shader);
         GLint ok=0;glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
         if(!ok){
             char log[4096]={};glGetShaderInfoLog(shader,sizeof log,nullptr,log);
@@ -1051,6 +1086,10 @@ struct Renderer {
         int h=int(low(float(height),width/1.28f)),w=int(low(float(width),h*2.45f));
         if(h<16||w<16)return true;
         float scale=low(1,low(1920.f/w,1080.f/h));
+#ifdef __EMSCRIPTEN__
+        scale=low(scale,browser.heightLimit/float(h));
+        browser.renderHeight=int(h*scale);
+#endif
         int rw=int(w*scale),rh=int(h*scale);
         aspect=float(w)/h;
         if(rw!=scene.w||rh!=scene.h){
@@ -1134,6 +1173,12 @@ struct Renderer {
 };
 
 void toggleFullscreen(GLFWwindow* window){
+#ifdef __EMSCRIPTEN__
+    EM_ASM({
+        const request=document.fullscreenElement ? document.exitFullscreen() : Module.canvas.requestFullscreen();
+        request.catch(console.warn);
+    });
+#else
     static int x=64,y=64,w=1280,h=720;
     if(glfwGetWindowMonitor(window))glfwSetWindowMonitor(window,nullptr,x,y,w,h,GLFW_DONT_CARE);
     else{
@@ -1146,6 +1191,7 @@ void toggleFullscreen(GLFWwindow* window){
     opt.fullscreen=glfwGetWindowMonitor(window)!=nullptr;
     opt.save();
     glfwSwapInterval(1);
+#endif
 }
 void go(Mode mode){
     page();
@@ -1207,6 +1253,9 @@ void activate(GLFWwindow* window,int d=1){
 }
 void key(GLFWwindow* window,int k,int,int action,int){
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
+#ifdef __EMSCRIPTEN__
+    browser.redraw=true;
+#endif
     bool press=action==GLFW_PRESS;
     if(press&&k==GLFW_KEY_F11){toggleFullscreen(window);return;}
     if(press&&k==GLFW_KEY_ESCAPE){
@@ -1233,6 +1282,9 @@ void key(GLFWwindow* window,int k,int,int action,int){
 }
 void pointer(GLFWwindow* window,double x,double y,bool click){
     if(game.mode==PLAY)return;
+#ifdef __EMSCRIPTEN__
+    browser.redraw=true;
+#endif
     int w,h;glfwGetWindowSize(window,&w,&h);
     if(w<=0||h<=0)return;
     float unitHeight=low(float(h),w/1.28f);
@@ -1278,34 +1330,68 @@ int main(int argc,char** argv){
     using namespace wake;
     glfwSetErrorCallback(error);
     if(!glfwInit())return 1;
+#ifndef __EMSCRIPTEN__
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
     glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_TRUE);
+#endif
     glfwWindowHint(GLFW_SAMPLES,4);
-    GLFWwindow* window=glfwCreateWindow(1280,720,"Solar Wake",nullptr,nullptr);
+    static GLFWwindow* window=glfwCreateWindow(1280,720,"Solar Wake",nullptr,nullptr);
     if(!window){glfwTerminate();return 1;}
     glfwMakeContextCurrent(window);
+#ifdef __EMSCRIPTEN__
+    if(!emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(),"EXT_color_buffer_float")){
+        EM_ASM({ Module.fail("This GPU needs WebGL 2 with HDR support. Check browser hardware acceleration."); });
+        return 1;
+    }
+#else
     if(!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)){
         std::cerr<<"Failed to load OpenGL 3.3.\n";glfwDestroyWindow(window);glfwTerminate();return 1;
     }
     glfwSwapInterval(1);
+#endif
     glfwSetCursorPosCallback(window,hover);glfwSetMouseButtonCallback(window,mouse);
-    glfwSetKeyCallback(window,key);glfwSetWindowFocusCallback(window,focus);
-    Renderer renderer;
-    bool ok=renderer.init();
+    glfwSetKeyCallback(window,key);
+#ifdef __EMSCRIPTEN__
+    // Emscripten GLFW releases keys on blur but doesn't forward focus changes.
+    emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW,nullptr,false,
+        [](int,const EmscriptenFocusEvent*,void*)->bool{focus(nullptr,0);return false;});
+#else
+    glfwSetWindowFocusCallback(window,focus);
+#endif
+    static Renderer renderer;
+    static bool ok=renderer.init();
     opt.load(argc>0?argv[0]:"");
     audio.prepare();
+#ifdef __EMSCRIPTEN__
+    opt.fullscreen=false;
+#else
     if(opt.fullscreen)toggleFullscreen(window);
+#endif
     game.best=scores.load(argc>0?argv[0]:"");
     profile.load(argv[0]);flight.savedBest=game.best;
     startRun(TITLE);
-    double last=glfwGetTime(),accum=0;
-    const double step=1./120.;
-    while(ok&&!glfwWindowShouldClose(window)){
+    static double last=glfwGetTime(),accum=0;
+    static constexpr double step=1./120.;
+    static auto frame=[](){
+#ifdef __EMSCRIPTEN__
+        browser.resize(window);
+        bool fullscreen=EM_ASM_INT({ return !!document.fullscreenElement; });
+        if(opt.fullscreen!=fullscreen)browser.redraw=true;
+        opt.fullscreen=fullscreen;
+        if(!browser.redraw&&(game.mode==PAUSED||game.mode==RESULT)){
+            last=glfwGetTime();
+            return;
+        }
+#endif
         glfwPollEvents();
         int w=0,h=0;glfwGetFramebufferSize(window,&w,&h);
-        if(w<=0||h<=0){glfwWaitEvents();last=glfwGetTime();continue;}
+        if(w<=0||h<=0){glfwWaitEvents();last=glfwGetTime();return;}
         double now=glfwGetTime();
+#ifdef __EMSCRIPTEN__
+        browser.sample(now-last,game.mode==PLAY);
+        browser.redraw=game.mode==PLAY||game.mode==TITLE;
+#endif
         accum+=clamp(float(now-last),0,.2f);last=now;
         auto held=[&](int k){return glfwGetKey(window,k)==GLFW_PRESS;};
         int steer=int(held(GLFW_KEY_RIGHT)||held(GLFW_KEY_D))-int(held(GLFW_KEY_LEFT)||held(GLFW_KEY_A));
@@ -1319,12 +1405,26 @@ int main(int argc,char** argv){
         }
         ok=renderer.frame(w,h);
         glfwSwapBuffers(window);
+#ifndef __EMSCRIPTEN__
         // The paused and results screens change only in response to input.
         if(ok&&(game.mode==PAUSED||game.mode==RESULT)&&!glfwWindowShouldClose(window)){
             glfwWaitEvents();
             last=glfwGetTime();
         }
-    }
+#endif
+    };
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop([](){
+        if(ok&&!glfwWindowShouldClose(window))frame();
+        else{
+            emscripten_cancel_main_loop();
+            flight.flush();audio.stop();renderer.release();
+            EM_ASM({ Module.fail($0 ? "Flight ended. Reload to fly again." : "Could not render Solar Wake on this GPU."); },int(ok));
+        }
+    },0,true);
+#else
+    while(ok&&!glfwWindowShouldClose(window))frame();
     flight.flush();audio.stop();renderer.release();glfwDestroyWindow(window);glfwTerminate();
+#endif
     return ok?0:1;
 }
