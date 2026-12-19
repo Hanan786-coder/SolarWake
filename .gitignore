@@ -1,0 +1,11 @@
+build/
+.cache/
+out/
+.vs/
+.vscode/
+CMakeUserPresets.json
+CppProperties.json
+HANDOFF.md
+SolarWake-best.txt
+SolarWake-settings.txt
+SolarWake-pilot.txt
