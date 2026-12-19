@@ -157,23 +157,23 @@ struct Game {
         for(const auto& g:course)if(g.live)return &g;
         return nullptr;
     }
-    const char* hint()const{
+    const char* hint(bool touch=false)const{
         auto g=upcoming();
         if(!g)return "";
         if(g->kind==FIGHTER){
             auto& f=g->fighter;
-            if(f.fired&&!f.resolved)return (f.impact-f.progress)*f.approach/speed<.37f?"SHIFT NOW":"MOVE";
+            if(f.fired&&!f.resolved)return (f.impact-f.progress)*f.approach/speed<.37f?(touch?"ROLL NOW":"SHIFT NOW"):"MOVE";
             if(g->disabled||f.resolved)return "CLEAR";
-            return g->locked?"MOVE OFF LINE":"J FIRE / K MISSILE";
+            return g->locked?"MOVE OFF LINE":(touch?"FIRE / MISSILE":"J FIRE / K MISSILE");
         }
         if(g->kind==BARRIER)return g->disabled?"GATE OPEN":"FIRE AT CORE";
         if(g->disabled)return "CLEAR";
         if(g->kind==RAMP)return "LINE UP / RAMP";
-        if(g->kind==SECRET)return "S  SHORTCUT";
-        if(g->lane>0)return "W  JUMP";
-        if(g->lane<0)return "S  DIVE";
+        if(g->kind==SECRET)return (touch?"DOWN  SHORTCUT":"S  SHORTCUT");
+        if(g->lane>0)return (touch?"UP  JUMP":"W  JUMP");
+        if(g->lane<0)return (touch?"DOWN  DIVE":"S  DIVE");
         if(g->kind==BOSS)return "HIT THE CORE";
-        if(g->kind==SPLIT)return "W COINS  S TUNNEL";
+        if(g->kind==SPLIT)return (touch?"UP COINS  DN TUNNEL":"W COINS  S TUNNEL");
         if(g->kind==MISSILE||g->kind==DRONE)return "FIRE OR DODGE";
         if(g->kind==MINE)return "FIRE OR BOOST";
         if(g->kind==WALL)return "FIND THE GAP";

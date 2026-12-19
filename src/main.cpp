@@ -730,10 +730,11 @@ void drawMenu(){
         label(buf,l+.025f,.702f,.017f,yellow,.132f,.065f,1.09f,-1);
         if(nav.page==HELP){
             const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","J / LMB","K / RMB","P / ESC","R","F11"};
+            const char* touchBinding[]={"STICK","DRAG UP","DRAG DOWN","ROLL","BOOST","FIRE","MISSILE","II","PAUSE MENU","SETTINGS"};
             const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON","GUIDED MISSILE","PAUSE","RESTART","FULLSCREEN"};
             for(int i=0;i<10;i++){
                 float y=.629f-i*.037f;
-                label(binding[i],l+.028f,y,.016f,cyan,.135f,0,1,-1);
+                label(touchControls?touchBinding[i]:binding[i],l+.028f,y,.016f,cyan,.135f,0,1,-1);
                 label(use[i],r-.028f,y,.016f,white,.135f,0,1,1);
             }
         }else if(nav.page==LOGBOOK){
@@ -825,7 +826,7 @@ void drawMenu(){
         }else if(nav.page==HELP){
             label("FLY THROUGH GATES TO REFILL BOOST",l+.025f,.145f,.014f,soft,.126f,0,1,-1);
         }else{
-            const char* tip=nav.page==HANGAR?"ARROWS PREVIEW  /  ENTER EQUIPS":
+            const char* tip=nav.page==HANGAR?(touchControls?"TAP ARROWS TO PREVIEW":"ARROWS PREVIEW  /  ENTER EQUIPS"):
                 nav.page==LOGBOOK?"DAILY +75    MISSIONS +50    BADGES +20":
                 game.mode==PAUSED?courses[selection()]:objectives[selection()];
             label(tip,l+.025f,.13f,low(.0155f,.503f/float(std::strlen(tip))),soft,.13f,0,1,-1);
@@ -833,6 +834,7 @@ void drawMenu(){
     }
     rect(-aspect*.5f,0,aspect*.5f,.066f,navy,.91f);
     const char* footer=profile.file.failed?"CHECK PILOT SAVE":scores.failed?"BEST NOT SAVED":opt.storage.failed?"SETTINGS NOT SAVED":
+        touchControls?(nav.page==HANGAR?"TAP ITEM TO BUY OR EQUIP":"DRAG STICK TO STEER     UP TO JUMP     DOWN TO DIVE"):
         nav.page==HANGAR?"LEFT / RIGHT    BROWSE      ENTER    BUY OR EQUIP      ESC    BACK":
         "UP / DOWN    SELECT      LEFT / RIGHT    CHANGE      ENTER    CONFIRM";
     label(footer,0,.025f,.0145f,(scores.failed||opt.storage.failed)?yellow:soft,.125f,0,1.04f);
@@ -892,6 +894,14 @@ void gunsight(V eye,float lens,float edge){
         line(aim.x,aim.y+i*.008f,aim.x,aim.y+i*.015f,.0026f,color);
         if(game.hitMarker>0)for(int j:{-1,1})
             line(-.008f*i,.47f-.008f*j,-.018f*i,.47f-.018f*j,.003f,gold);
+    }
+    if(touchControls){
+        float x=low(edge-.34f,.55f);
+        label(!ready?"RELOADING":lock?"LOCKED":"NO LOCK",x,.072f,.017f,
+              !ready?ice:lock?gold:white,.13f);
+        rect(x-.083f,.053f,x+.083f,.059f,white,.23f);
+        rect(x-.083f,.053f,x+.083f-.166f*game.missileCooldown/Game::reload,.059f,ready?mint:ice);
+        return;
     }
     rect(edge-.241f,.119f,edge+.008f,.193f,dark,.74f);
     label("J  CANNON",edge,.17f,.013f,game.gunCooldown>0?mint:white,.13f,0,1,1);
@@ -967,13 +977,13 @@ void drawInterface(V eye,float lens){
         }
         rect(ship-.003f,.086f,ship+.003f,.109f,white);
     }
-    const char* action=g.hint();
+    const char* action=g.hint(touchControls);
     if(*action){
         rect(-.156f,.115f,.156f,.164f,dark,.84f);
         label(action,0,.13f,.017f,cream,.144f,.08f);
     }
     rect(-.124f,.053f,.124f,.082f,dark,.77f);
-    label(g.rollCooldown>0?"ROLL CHARGING":"SHIFT / ROLL",0,.061f,.014f,g.rollCooldown>0?coral:aqua);
+    label(g.rollCooldown>0?"ROLL CHARGING":touchControls?"ROLL READY":"SHIFT / ROLL",0,.061f,.014f,g.rollCooldown>0?coral:aqua);
     label(g.boost>.35f?"BURN":"BOOST",-edge,.096f,.015f,aqua,.126f,0,1.17f,-1);
     for(int j=0;j<15;j++){
         float x=-edge+j*.019f;
@@ -997,7 +1007,7 @@ void drawInterface(V eye,float lens){
         }else label("ENEMY FIGHTER",0,.724f,.017f,cream);
     }else if(next&&next->kind==BARRIER&&!next->disabled){
         rect(-.22f,.709f,.22f,.756f,dark,.88f);
-        label("BREAK BARRIER   HOLD J",0,.724f,.017f,cream);
+        label(touchControls?"BARRIER   HOLD FIRE":"BREAK BARRIER   HOLD J",0,.724f,.017f,cream);
     }else if(g.notice>0) {
         V col=g.flash>0?cream:g.hit>0?coral:white;
         float y=.721f+.045f*(.75f-g.notice);
@@ -1007,7 +1017,7 @@ void drawInterface(V eye,float lens){
         label(g.message,0,y,.023f,col,.145f,.14f);
     }else if(g.t<1.2){
         rect(-.214f,.709f,.214f,.756f,dark,.8f);
-        label(g.inBoss()?"FLY INTO THE CORE":"J  CANNON     K  MISSILE",0,.724f,.017f,white);
+        label(g.inBoss()?"FLY INTO THE CORE":touchControls?"HOLD FIRE TO SHOOT":"J  CANNON     K  MISSILE",0,.724f,.017f,white);
     }
 }
 

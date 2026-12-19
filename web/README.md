@@ -22,9 +22,15 @@ Escape can also exit browser fullscreen. The browser keeps scores, settings
 and pilot progress in local storage for each site and browser profile.
 Return to the main menu from pause, or close the tab to quit.
 
+On a touchscreen, tap Start Flight. Landscape gives the widest view.
+Drag the left stick sideways to steer, up to jump and down to dive.
+Hold Fire or Boost while steering. Tap Roll to dodge, Missile to launch
+and the pause icon to open the menu. Portrait also has navigation buttons
+below the game. Touch support requires WebGL 2 and the same HDR extension.
+
 The game keeps the 120 Hz simulation, reflections, bloom and other shader
 effects. During flight it lowers internal scene resolution when frames
-repeatedly take too long, down to a 480-pixel height limit. It tries a
+repeatedly take too long, down to a height limit of 270 pixels on touch devices or 480 on desktop. It tries a
 higher resolution after sustained smooth play. The HUD stays at canvas
 resolution. A smaller browser window can help on slower GPUs.
 
