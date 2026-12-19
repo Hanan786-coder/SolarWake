@@ -40,18 +40,20 @@ struct Browser {
     int heightLimit=1080,renderHeight=1080;
     int frames=0,slow=0,stable=0;
     double elapsed=0;
-    void resize(GLFWwindow* window){
+    void resize(GLFWwindow* window,bool touch){
         int w,h;
         glfwGetWindowSize(window,&w,&h);
         int width=EM_ASM_INT({return innerWidth;});
         int height=EM_ASM_INT({return innerHeight;});
+        // In portrait, leave room for the controls outside the game canvas.
+        if(touch&&width<=height)height=int(width/1.28f);
         if(width>0&&height>0&&(w!=width||h!=height)){
             glfwSetWindowSize(window,width,height);
             redraw=true;
         }
     }
     // Only scale the 3D passes. Leave the HUD and the simulation untouched.
-    void sample(double dt,bool playing){
+    void sample(double dt,bool playing,bool touch){
         if(!playing||dt>.25){
             elapsed=0;frames=slow=stable=0;
             return;
@@ -61,11 +63,12 @@ struct Browser {
         if(dt>.022)++slow;
         if(elapsed<1.5)return;
         if(slow>frames/5){
-            heightLimit=std::max(480,std::min(heightLimit,renderHeight)-120);
+            int floorHeight=touch?270:480;
+            heightLimit=std::max(floorHeight,std::min(heightLimit,renderHeight)-(touch?90:120));
             stable=0;
         }else if(slow<=1&&elapsed/frames<.018){
             if(++stable>=6){
-                heightLimit=std::min(1080,heightLimit+120);
+                heightLimit=std::min(1080,heightLimit+(touch?90:120));
                 stable=0;
             }
         }else stable=0;

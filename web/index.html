@@ -1,16 +1,77 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Solar Wake</title>
 <link rel="icon" href="data:,">
 <style>
   body { margin: 0; background: #07051a; color: #82fff0; font: 16px system-ui; }
-  canvas { display: block; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
   #status { position: absolute; inset: 45% 10% auto; text-align: center; }
+  body { overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #touch { display:none; position:fixed; inset:0; touch-action:none; -webkit-touch-callout:none; }
+  .mobile #touch { display:block; }
+  #flight, #navigation { display:none; }
+  .playing #flight { display:block; }
+  button, #stick {
+    color:#bcfff8; background:#081634aa; border:1px solid #76ffecad;
+    border-radius:50%; font:bold 12px system-ui; letter-spacing:.04em;
+    padding:0; width:var(--size); height:var(--size); touch-action:none;
+  }
+  #touch { --size:clamp(48px,min(16vh,8vw),76px); --bottom:max(12dvh,env(safe-area-inset-bottom)); }
+  #stick, #actions, #pause, #navigation { position:absolute; }
+  #stick, #actions { bottom:var(--bottom); }
+  #stick {
+    left:max(5vw,env(safe-area-inset-left)); width:calc(2 * var(--size)); height:calc(2 * var(--size));
+    background:linear-gradient(#67ffe838,#67ffe838) center/1px 90% no-repeat,
+      linear-gradient(#67ffe838,#67ffe838) center/90% 1px no-repeat,#07133066;
+  }
+  #knob { position:absolute; inset:29%; border-radius:50%; background:#78fff3a6; border:1px solid #affff9; pointer-events:none; }
+  #actions { right:max(4vw,env(safe-area-inset-right)); display:grid; grid-template-columns:auto auto; gap:9px; }
+  #actions button:first-child { color:#ffce79; border-color:#ffbb66; }
+  #actions button:nth-child(4) { color:#fff; background:#ad205fbb; border-color:#ff7194; }
+  #touch button.active, #touch button:active { background:#92fff0; color:#061635; }
+  #pause { top:23%; right:max(4vw,env(safe-area-inset-right)); width:44px; height:44px; font-size:17px; }
+  @media (orientation:portrait) {
+    body.mobile { background:radial-gradient(ellipse at 50% 55%, #251643, #07051a 75%); height:100dvh; }
+    .mobile canvas { position:absolute; height:78.125vw; top:max(0px, min(16dvh, 50dvh - 39.0625vw - 76px)); }
+    #touch { --bottom:max(5dvh,env(safe-area-inset-bottom)); --size:clamp(48px,14vw,72px); }
+    #touch:not(.playing) #navigation {
+      display:grid; bottom:var(--bottom); left:50%; transform:translateX(-50%);
+      grid-template-columns:repeat(3,1fr); gap:6px;
+    }
+    #navigation button { width:25vw; height:min(8vh,56px); border-radius:12px; font-size:16px; }
+    #pause { top:auto; left:50%; transform:translateX(-50%); bottom:calc(var(--bottom) + var(--size) - 18px); }
+  }
+  @media (max-aspect-ratio: 3/4) {
+    #touch::before {
+      content:"Rotate for a wider view"; position:absolute; top:8dvh; width:100%;
+      text-align:center; letter-spacing:.05em; font-size:14px; color:#c8c5ea;
+    }
+  }
+  @media (max-aspect-ratio: 3/5) {
+    #touch.playing::after {
+      content:"Drag to steer · Up to jump · Down to dive"; position:absolute;
+      bottom:calc(var(--bottom) + 2 * var(--size) + 5dvh); width:100%; text-align:center; font-size:13px;
+    }
+  }
 </style>
 <canvas id="canvas" aria-label="Solar Wake. Use the arrow keys and Enter to select a flight."></canvas>
 <div id="status" role="status">Loading Solar Wake…</div>
+<div id="touch">
+  <div id="flight">
+    <div id="stick" aria-label="Drag to steer, jump or dive"><div id="knob"></div></div>
+    <div id="actions">
+      <button data-bit="16">BOOST</button><button data-bit="32">ROLL</button>
+      <button data-bit="128">MISSILE</button><button data-bit="64">FIRE</button>
+    </div>
+    <button id="pause" aria-label="Pause" data-menu="1">Ⅱ</button>
+  </div>
+  <div id="navigation">
+    <button data-menu="4">◀</button><button data-menu="6">▲</button><button data-menu="5">▶</button>
+    <button data-menu="2">Back</button><button data-menu="7">▼</button><button data-menu="3">Select</button>
+  </div>
+</div>
 <script>
   const canvas = document.querySelector('canvas');
   const message = document.querySelector('#status');
@@ -20,6 +81,88 @@
     onAbort() { this.fail('Solar Wake stopped. Reload the page to try again.'); },
     onRuntimeInitialized() { message.textContent = ''; }
   };
+  const touch = document.querySelector('#touch');
+  const stick = document.querySelector('#stick');
+  const knob = document.querySelector('#knob');
+  const presses = new Map();
+  let playing = false, pending = 0, steering = null;
+  function enableTouch() {
+    Module.touchEnabled = true;
+    document.body.classList.add('mobile');
+  }
+  if (matchMedia('(pointer: coarse)').matches) enableTouch();
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' && !Module.touchEnabled) enableTouch();
+  }, true);
+  function release(id) {
+    if (id === steering) {
+      steering = null;
+      knob.style.transform = '';
+    }
+    const button = presses.get(id)?.button;
+    presses.delete(id);
+    if (button && !Array.from(presses.values()).some(p => p.button === button))
+      button.classList.remove('active');
+  }
+  function resetControls() {
+    for (const id of presses.keys()) release(id);
+    pending = 0;
+  }
+  Module.readTouch = active => {
+    if (!!active !== playing) {
+      playing = !!active;
+      resetControls();
+      touch.classList.toggle('playing', playing);
+    }
+    let bits = pending;
+    pending = 0;
+    for (const press of presses.values()) bits |= press.bits;
+    return bits;
+  };
+  function steer(e) {
+    if (e.pointerId !== steering) return;
+    const box = stick.getBoundingClientRect();
+    const radius = box.width / 2;
+    const x = (e.clientX - box.left) / radius - 1;
+    const y = (e.clientY - box.top) / radius - 1;
+    const scale = radius * .59 / Math.max(1, Math.hypot(x,y));
+    knob.style.transform = 'translate(' + x*scale + 'px,' + y*scale + 'px)';
+    const bits = (x < -.22 ? 1 : x > .22 ? 2 : 0) | (y < -.42 ? 4 : y > .42 ? 8 : 0);
+    presses.set(steering, {bits});
+  }
+  touch.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!Module._touchMenu) return;
+    const target = e.target;
+    if (target.dataset.menu || !playing) {
+      target.setPointerCapture(e.pointerId);
+      presses.set(e.pointerId,{menu:Number(target.dataset.menu || 0),bits:0});
+    } else if (target === stick && steering === null) {
+      stick.setPointerCapture(e.pointerId);
+      steering = e.pointerId;
+      steer(e);
+    } else if (target.dataset.bit) {
+      target.setPointerCapture(e.pointerId);
+      const bits = +target.dataset.bit;
+      presses.set(e.pointerId,{button:target,bits});
+      pending |= bits;
+      target.classList.add('active');
+    }
+  });
+  touch.addEventListener('pointermove', steer);
+  // A completed tap grants browser permission for audio and fullscreen.
+  touch.addEventListener('pointerup', e => {
+    const action = presses.get(e.pointerId)?.menu;
+    release(e.pointerId);
+    if (action === undefined) return;
+    const box = canvas.getBoundingClientRect();
+    Module._touchMenu(action,(e.clientX-box.left)*canvas.width/box.width,(e.clientY-box.top)*canvas.height/box.height);
+  });
+  for (const type of ['pointercancel','lostpointercapture'])
+    touch.addEventListener(type, e => release(e.pointerId));
+  window.addEventListener('blur', resetControls);
+  window.addEventListener('resize', resetControls);
+  touch.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('keydown', event => {
     if (['F11', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code))
       event.preventDefault();

@@ -21,6 +21,7 @@ namespace wake {
 #ifdef __EMSCRIPTEN__
 #include "browser.inl"
 #endif
+bool touchControls=false;
 const float PI=3.14159265f, TAU=2*PI;
 float low(float a,float b){return a<b?a:b;}
 float high(float a,float b){return a>b?a:b;}
@@ -1185,7 +1186,8 @@ struct Renderer {
 void toggleFullscreen(GLFWwindow* window){
 #ifdef __EMSCRIPTEN__
     EM_ASM({
-        const request=document.fullscreenElement ? document.exitFullscreen() : Module.canvas.requestFullscreen();
+        if(!document.fullscreenEnabled)return;
+        const request=document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
         request.catch(console.warn);
     });
 #else
@@ -1337,6 +1339,16 @@ void focus(GLFWwindow*,int focused){
     if(!focused&&game.mode==PLAY){go(PAUSED);audio.stop();}
 }
 
+#ifdef __EMSCRIPTEN__
+extern "C" EMSCRIPTEN_KEEPALIVE void touchMenu(int action,int x,int y){
+    if(action==0)pointer(glfwGetCurrentContext(),x,y,true);
+    else{
+        const int keys[]={0,GLFW_KEY_P,GLFW_KEY_ESCAPE,GLFW_KEY_ENTER,GLFW_KEY_LEFT,
+                          GLFW_KEY_RIGHT,GLFW_KEY_UP,GLFW_KEY_DOWN};
+        if(action>0&&action<9)key(glfwGetCurrentContext(),keys[action],0,GLFW_PRESS,0);
+    }
+}
+#endif
 void error(int,const char* msg){std::cerr<<"GLFW: "<<msg<<'\n';}
 } // namespace wake
 
@@ -1389,7 +1401,12 @@ int main(int argc,char** argv){
     static constexpr double step=1./120.;
     static auto frame=[](){
 #ifdef __EMSCRIPTEN__
-        browser.resize(window);
+        touchControls=EM_ASM_INT({return !!Module.touchEnabled;});
+        browser.resize(window,touchControls);
+        // Keep short taps until at least one simulation step has consumed them.
+        static int taps=0;
+        if(touchControls)taps|=EM_ASM_INT({return Module.readTouch($0);},int(game.mode==PLAY));
+        if(game.mode!=PLAY)taps=0;
         bool fullscreen=EM_ASM_INT({ return !!document.fullscreenElement; });
         if(opt.fullscreen!=fullscreen)browser.redraw=true;
         opt.fullscreen=fullscreen;
@@ -1403,11 +1420,20 @@ int main(int argc,char** argv){
         if(w<=0||h<=0){glfwWaitEvents();last=glfwGetTime();return;}
         double now=glfwGetTime();
 #ifdef __EMSCRIPTEN__
-        browser.sample(now-last,game.mode==PLAY);
+        browser.sample(now-last,game.mode==PLAY,touchControls);
         browser.redraw=game.mode==PLAY||game.mode==TITLE;
 #endif
         accum+=clamp(float(now-last),0,.2f);last=now;
-        auto held=[&](int k){return glfwGetKey(window,k)==GLFW_PRESS;};
+        auto held=[&](int k){
+#ifdef __EMSCRIPTEN__
+            if(taps){
+                const int buttons[]={GLFW_KEY_LEFT,GLFW_KEY_RIGHT,GLFW_KEY_UP,GLFW_KEY_DOWN,
+                                     GLFW_KEY_SPACE,GLFW_KEY_LEFT_SHIFT,GLFW_KEY_J,GLFW_KEY_K};
+                for(int i=0;i<8;i++)if(k==buttons[i]&&(taps&(1<<i)))return true;
+            }
+#endif
+            return glfwGetKey(window,k)==GLFW_PRESS;
+        };
         int steer=int(held(GLFW_KEY_RIGHT)||held(GLFW_KEY_D))-int(held(GLFW_KEY_LEFT)||held(GLFW_KEY_A));
         while(accum>=step){
             bool racing=game.mode==PLAY;
@@ -1416,6 +1442,9 @@ int main(int argc,char** argv){
                       held(GLFW_KEY_J)||gunMouse,held(GLFW_KEY_K)||missileMouse);
             if(racing)flight.update();
             accum-=step;
+#ifdef __EMSCRIPTEN__
+            if(accum<step)taps=0;
+#endif
         }
         ok=renderer.frame(w,h);
         glfwSwapBuffers(window);
