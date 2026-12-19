@@ -1,0 +1,499 @@
+// Included inside namespace wake. Track generation uses a separate seed from visual effects.
+struct Beat {int lane; Hazard kind;};
+// Four beats per section. Lane changes are at most one step, including section joins.
+// The first two sets introduce steering, then height. Later sets combine both axes.
+constexpr Beat sections[][4]={
+    {{0,OPEN},{1,MINE},{1,OPEN},{0,ROCK}},
+    {{0,MINE},{-1,FREIGHT},{-2,ROCK},{-1,OPEN}},
+    {{0,OPEN},{-1,VORTEX},{0,MINE},{1,SPLIT}},
+    {{0,ROCK},{1,FREIGHT},{2,MINE},{1,WALL}},
+    {{0,OPEN},{1,ROCK},{0,SPLIT},{-1,FREIGHT}},
+    {{0,MINE},{-1,MINE},{-1,VORTEX},{0,WALL}},
+    {{0,ROCK},{0,OPEN},{1,FREIGHT},{0,MINE}},
+    {{0,SPLIT},{-1,ROCK},{-2,VORTEX},{-1,MINE}},
+
+    {{0,RAMP},{0,WAVE},{1,OPEN},{0,MINE}},
+    {{0,BRIDGE},{0,SECRET},{-1,OPEN},{0,ROCK}},
+    {{0,WAVE},{-1,RAMP},{-1,ROCK},{0,WALL}},
+    {{0,LASER},{1,OPEN},{1,WAVE},{0,FREIGHT}},
+    {{0,BRIDGE},{1,SECRET},{2,VORTEX},{1,OPEN}},
+    {{0,RAMP},{-1,ELECTRIC},{-2,ROCK},{-1,SPLIT}},
+    {{0,VORTEX},{1,WAVE},{2,RAMP},{1,ROCK}},
+    {{0,SECRET},{-1,BRIDGE},{0,OPEN},{1,WALL}},
+
+    {{0,DRONE},{1,FREIGHT},{2,BLADE},{1,OPEN}},
+    {{0,ROCK},{-1,MISSILE},{0,DRONE},{1,WALL}},
+    {{0,WAVE},{0,BREACH},{1,TORNADO},{0,ROCK}},
+    {{0,TORNADO},{-1,WALL},{-2,FREIGHT},{-1,VORTEX}},
+    {{0,BLADE},{-1,BRIDGE},{-1,SECRET},{0,MINE}},
+    {{0,MISSILE},{1,ROCK},{2,ELECTRIC},{1,RAMP}},
+    {{0,DRONE},{-1,BREACH},{-2,WAVE},{-1,WALL}},
+    {{0,BREACH},{1,LASER},{0,OPEN},{-1,SPLIT}},
+
+    {{0,WALL},{1,BLADE},{0,WALL},{-1,DRONE}},
+    {{0,SPLIT},{1,TORNADO},{2,BRIDGE},{1,SECRET}},
+    {{0,BRIDGE},{-1,VORTEX},{-2,RAMP},{-1,LASER}},
+    {{0,MISSILE},{-1,WAVE},{0,MINE},{1,BREACH}},
+    {{0,RAMP},{0,WAVE},{-1,FREIGHT},{0,BRIDGE}},
+    {{0,ELECTRIC},{1,BREACH},{1,VORTEX},{0,WALL}},
+    {{0,MINE},{1,WALL},{2,TORNADO},{1,MISSILE}},
+    {{0,FREIGHT},{-1,BLADE},{0,DRONE},{-1,ELECTRIC}},
+
+    {{0,SECRET},{1,BLADE},{0,RAMP},{-1,MISSILE}},
+    {{0,WALL},{-1,TORNADO},{-2,WALL},{-1,BRIDGE}},
+    {{0,DRONE},{1,WAVE},{0,BREACH},{-1,BRIDGE}},
+    {{0,SPLIT},{-1,ELECTRIC},{-2,MISSILE},{-1,WALL}},
+    {{0,BRIDGE},{0,WAVE},{1,DRONE},{0,SECRET}},
+    {{0,TORNADO},{-1,FREIGHT},{0,BLADE},{1,LASER}},
+    {{0,BREACH},{-1,BRIDGE},{0,VORTEX},{-1,RAMP}},
+    {{0,MISSILE},{1,WALL},{0,MINE},{-1,WALL}},
+
+    {{0,LASER},{1,BRIDGE},{2,WAVE},{1,MISSILE}},
+    {{0,WAVE},{-1,WALL},{0,ELECTRIC},{1,BRIDGE}},
+    {{0,BRIDGE},{-1,RAMP},{-2,MISSILE},{-1,DRONE}},
+    {{0,DRONE},{1,BLADE},{0,BRIDGE},{-1,LASER}},
+    {{0,TORNADO},{1,BREACH},{2,MISSILE},{1,SECRET}},
+    {{0,WALL},{-1,SECRET},{0,WAVE},{-1,BLADE}},
+    {{0,BRIDGE},{1,ELECTRIC},{0,BRIDGE},{-1,WALL}},
+    {{0,MISSILE},{-1,WALL},{-2,WAVE},{-1,BRIDGE}}
+};
+
+struct Game {
+    Mode mode=TITLE;
+    double t=0,dist=0;
+    float x=0,v=0,speed=25,energy=0,boost=0,hit=0,flash=0,notice=0;
+    long long score=0,best=0;
+    bool newRecord=false,cleared=false,burning=false;
+    int hull=3,chain=0,gates=0,maxChain=0,coins=0,nearMisses=0,bosses=0,bossHP=0;
+    int nextCheckpoint=500;
+    float powers[POWER_COUNT]={},remaining=0,pursuit=0;
+    float roll=0,rollCooldown=0,lift=0,climb=0,rollDir=1;
+    bool rollHeld=false,jumpHeld=false;
+    unsigned sequence=0,runSeed=0,bossStart=0;
+    int currentSection=0;
+    char message[48]={};
+    std::vector<Gate> course;
+    std::vector<Pickup> pickups;
+    std::vector<Spark> sparks;
+    std::vector<Wake> trail[2];
+
+    int goal()const{return opt.discipline==BOSS_RUSH?3:targets[opt.level];}
+    int progress()const{return opt.discipline==BOSS_RUSH?bosses:opt.level==2?coins:gates;}
+    int maxHull()const{return opt.discipline==SURVIVAL?1:lives[opt.difficulty]+(profile.jet==2);}
+    bool inBoss()const{return bossHP>0;}
+    const char* enemy()const{
+        const char* names[]={"MANTA","HYDRA","KRAKEN"};
+        return names[bosses%3];
+    }
+    int zone(double meters)const{
+        meters+=opt.level==2?1000:opt.level==3?5000:0;
+        if(meters<500)return 0;
+        if(meters<8000)return 1+int(meters/1000.);
+        return int(noise(runSeed+unsigned(meters/1000.)*337u)*9);
+    }
+    int theme()const{return zone(dist);}
+    int tierAt(double meters)const{
+        return int(low(5,float(opt.difficulty+int(meters/1000.))));
+    }
+    int tier()const{return tierAt(dist);}
+    float baseSpeed(int rank)const{return 25.f*(1.f+rank*.25f)*opt.pace*.01f;}
+    float cruise()const{return baseSpeed(tier());}
+    float spacing()const{
+        // Budget for the Comet under full boost, including a tier change before the next gate.
+        int rank=tierAt(dist+(course.empty()?0:course.back().z)+100);
+        return high(28,baseSpeed(rank)*1.55f*(.87f-.062f*rank));
+    }
+    void clockText(char* out,int size)const{
+        long long sec=static_cast<long long>(t);
+        if(sec<3600)std::snprintf(out,size,"%02lld:%02lld",sec/60,sec%60);
+        else std::snprintf(out,size,"%lld:%02lld:%02lld",sec/3600,(sec/60)%60,sec%60);
+    }
+    int mult()const{return 1+int(low(4,float(chain/3)));}
+    int award(int points){
+        if(powers[DOUBLE_SCORE]>0)points*=2;
+        score+=points;
+        if(score>best){best=score;newRecord=true;}
+        return points;
+    }
+    float bank()const{return -v*.018f+rollDir*TAU*smooth(roll/.42f);}
+    float altitude()const{return 1.25f+lift+.046f*std::sin(float(t)*3.7f)+boost*.08f;}
+    V ship(V p)const{
+        float a=bank(),c=std::cos(a),s=std::sin(a);
+        return V(x+c*p.x-s*p.y+v*.009f*p.z,
+                 altitude()+s*p.x+c*p.y+p.z*(.038f+climb*.006f),p.z);
+    }
+    void burst(V p,V col,int amount){
+        for(int j=0;j<amount;j++){
+            V u(rnd()*2-1,rnd()*1.6f-.49f,rnd()*2-1);
+            sparks.push_back({p,unit(u)*(2+10*rnd()),col*(.7f+1.3f*rnd()),.28f+.54f*rnd()});
+        }
+    }
+    void announce(const char* label,int points=0){
+        if(points)std::snprintf(message,sizeof message,"%s  +%d",label,points);
+        else std::snprintf(message,sizeof message,"%s",label);
+        notice=.75f;
+    }
+    const Gate* upcoming()const{
+        for(const auto& g:course)if(g.live)return &g;
+        return nullptr;
+    }
+    const char* hint()const{
+        auto g=upcoming();
+        if(!g)return "";
+        if(g->disabled)return "CLEAR";
+        if(g->kind==RAMP)return "LINE UP / RAMP";
+        if(g->kind==SECRET)return "S  SHORTCUT";
+        if(g->lane>0)return "W  JUMP";
+        if(g->lane<0)return "S  DIVE";
+        if(g->kind==BOSS)return "HIT THE CORE";
+        if(g->kind==SPLIT)return "W COINS  S TUNNEL";
+        if(g->kind==MISSILE||g->kind==DRONE)return g->locked?"SHIFT  DODGE":"LOCK ON";
+        if(g->kind==MINE)return "BOOST TO SMASH";
+        if(g->kind==WALL)return "FIND THE GAP";
+        if(g->kind==TORNADO||g->kind==VORTEX)return "STRONG PULL";
+        return "";
+    }
+
+    Beat route(unsigned i){
+        // Authored lesson, salvage run and final assault. Loop for missed objectives.
+        static constexpr int stages[][8]={
+            {0,1,8,4,9,5,2,7},
+            {3,12,14,7,15,20,13,25},
+            {16,21,19,24,29,34,39,41}
+        };
+        unsigned block=i/4;
+        if(opt.level)return sections[stages[opt.level-1][block%8]][i%4];
+        if(block==0&&opt.discipline!=BOSS_RUSH)return sections[0][i%4];
+        unsigned key=runSeed+block*193u;
+        if(i%4==0){
+            int rank=tierAt(dist+(course.empty()?0:course.back().z));
+            int count=16+rank*6+(rank==5?2:0);
+            currentSection=int(noise(key)*count);
+            // Mix local landmarks with unpredictable sections as the route unfolds.
+            const int local[][3]={{0,2,6},{1,3,9},{4,7,15},{12,13,20},{14,18,19},
+                                   {8,25,30},{23,28,33},{24,31,35},{38,42,47}};
+            if(block%3==0&&rank<5){
+                int biome=zone(dist+(course.empty()?0:course.back().z));
+                int pick=local[biome][int(noise(key+9)*3)];
+                if(pick<count)currentSection=pick;
+            }
+            // Guarantee an early introduction to both vertical routes.
+            if(block==1||block==2)currentSection=(block==1?8:9);
+        }
+        Beat beat=sections[currentSection][i%4];
+        if(noise(key+1)<.5f)beat.lane=-beat.lane;
+        return beat;
+    }
+    void addGate(float z){
+        unsigned i=sequence++;
+        Beat beat=route(i);
+        Gate g;
+        g.z=z;g.id=i;g.kind=beat.kind;g.x=beat.lane*3.7f;
+        bool encounter=opt.discipline==BOSS_RUSH||
+            (opt.level==3?i>=32&&bosses==0:!opt.level&&dist+z>=5000.*(bosses+1));
+        if(encounter&&!inBoss()){bossStart=i;bossHP=3;}
+        if(inBoss()){
+            g.kind=BOSS;
+            unsigned step=i-bossStart;
+            // Sweep out from center, then reverse. Attack targets alternate height.
+            static const int sweep[]={0,1,2,1,0,-1,-2,-1};
+            g.x=sweep[step%8]*3.7f;
+            g.lane=step%3==1?1:step%3==2&&bosses>0?-1:0;
+            // Telegraph a strike between exposed cores. Each encounter has a signature attack.
+            if(step%2){
+                const Hazard attacks[][3]={{MISSILE,WAVE,DRONE},{BLADE,BRIDGE,TORNADO},{LASER,BREACH,ELECTRIC}};
+                g.kind=attacks[bosses%3][(step/2)%3];g.lane=0;
+            }
+        }
+        float last=course.empty()?0:course.back().x;
+        g.x=clamp(g.x,last-3.7f,last+3.7f);
+        g.phase=noise(runSeed+i*137u)*TAU;
+        configure(g);
+        if(!inBoss()&&i%7==4)g.power=int(noise(runSeed+i*331u)*POWER_COUNT);
+        course.push_back(g);
+        pickups.push_back({g.x,g.gy(),z-3.f});
+        if(g.kind==SPLIT){
+            // Three levels share the safe branch. The narrow side passage is mine-lined.
+            for(int j=1;j<=4;j++)pickups.push_back({g.x,4.45f,z-2.5f*j});
+            pickups.push_back({g.x,-.95f,z-4});
+        }
+        if(g.kind==SPLIT||g.kind==SECRET||g.kind==RAMP){
+            for(int j=g.kind==SPLIT?1:2;j<=3;j++)
+                pickups.push_back({g.kind==SPLIT?g.danger:g.x,g.gy(),z-3.f*j});
+        }
+    }
+    static void configure(Gate& g){
+        float side=g.x>0?-1.f:1.f;
+        g.danger=g.x+side*4.8f;
+        g.half=1.1f;g.bottom=-2;g.top=7;
+        switch(g.kind){
+            case WAVE:case LASER:case ELECTRIC:
+                g.lane=1;g.danger=0;g.half=11;
+                g.top=g.kind==WAVE?2.2f:1.92f;
+                if(g.kind==LASER)g.bottom=.75f;
+                break;
+            case BRIDGE:g.lane=-1;g.danger=0;g.half=11;g.bottom=.17f;break;
+            case FREIGHT:g.half=2.5f;g.danger=g.x+side*5.8f;break;
+            case MINE:g.bottom=.24f;g.top=2.25f;break;
+            case ROCK:g.half=1.7f;g.bottom=9;g.top=12.3f;break;
+            case VORTEX:g.half=2;g.top=2.1f;break;
+            case TORNADO:g.half=1.8f;break;
+            case BLADE:g.half=1.65f;g.bottom=-.5f;g.top=3.3f;break;
+            case BREACH:g.half=1.45f;g.top=4.1f;break;
+            case DRONE:case MISSILE:g.half=.8f;g.bottom=.48f;g.top=2.1f;break;
+            case SPLIT:g.danger=g.x+side*7.4f;g.half=.73f;g.bottom=0;g.top=2.6f;break;
+            case RAMP:g.lane=1;break;
+            case SECRET:g.lane=-1;break;
+            default:break;
+        }
+    }
+    void reset(Mode next,unsigned trackSeed=0){
+        static unsigned nonce=unsigned(std::time(nullptr));
+        long long record=best;
+        *this=Game();
+        best=record;mode=next;energy=.45f;speed=next==TITLE?18.f:cruise();
+        runSeed=opt.level?unsigned(opt.level)*541u:trackSeed?trackSeed:++nonce;
+        hull=maxHull();remaining=500.f/cruise()+3;
+        float z=next==TITLE?24.f:high(40,speed*1.5f);
+        do{addGate(z);z+=next==TITLE?31.f:spacing();}while(z<190||course.size()<3);
+    }
+    void maneuver(float dt,int steer,bool jump,bool dive,bool dodge,bool demo){
+        const Gate* target=upcoming();
+        bool pilot=(demo||powers[PILOT]>0)&&target;
+        if(pilot){jump=target->lane>0;dive=target->lane<0;}
+        // Carry a centered jet up the ramp even at maximum speed.
+        if(target&&target->kind==RAMP&&!dive&&std::fabs(target->x-x)<2.05f&&
+           target->z<high(9.f,.225f*speed))jump=true;
+        if(dodge&&!rollHeld&&rollCooldown<=0&&!demo){
+            roll=.42f;rollCooldown=1.32f;rollDir=steer?float(steer):x>0?-1.f:1.f;
+            burst(V(x,altitude(),0),ice,14);
+        }
+        rollHeld=dodge;
+        float maxV=profile.jet==1?24.f:20.f;
+        float intent=pilot?clamp((target->x-x)*9,-maxV,maxV):steer*maxV;
+        v=damp(v,intent,profile.jet==1?23.f:18.f,dt);
+        if(target&&(target->kind==TORNADO||target->kind==VORTEX)&&target->z<26){
+            float dx=target->danger-x;
+            float pull=(1-target->z/26)*clamp(1-std::fabs(dx)/9,0,1);
+            if(target->kind==TORNADO||lift<1)v+=clamp(dx,-1,1)*95.f*pull*dt;
+        }
+        x+=v*dt;
+        if(std::fabs(x)>9.6f){x=clamp(x,-9.6f,9.6f);v=0;}
+        // A tap launches a ballistic hop. Holding W sustains the sky route.
+        // S brakes an ascent immediately and keeps the ship below the bridge deck.
+        float gravity=zone(dist)==8?27.f:42.f;
+        if(dive){
+            climb=damp(climb,-19,28,dt);
+            lift+=climb*dt;
+            if(lift<=-2.2f){lift=-2.2f;climb=0;}
+        }else if(jump||(!jumpHeld&&lift<0)){
+            if(jump&&!jumpHeld)climb=17;
+            climb=damp(climb,jump?15.f:14.f,21,dt);
+            lift+=climb*dt;
+            float ceiling=jump?3.2f:0;
+            if(lift>=ceiling){lift=ceiling;climb=0;}
+        }else{
+            climb-=gravity*dt;
+            lift+=climb*dt;
+            if(lift<=0){lift=0;climb=0;}
+        }
+        jumpHeld=jump&&!dive;
+    }
+    void animate(Gate& g,float dt){
+        g.phase+=dt*2.25f*(powers[FREEZE]>0?.12f:1.f);
+        float side=g.x>0?-1.f:1.f;
+        if(g.kind==ELECTRIC&&!g.bypassed)g.disabled=std::sin(g.phase*1.7f)<-.35f;
+        if(powers[EMP]>0&&g.z<100&&(g.kind==LASER||g.kind==DRONE||g.kind==ELECTRIC||
+                g.kind==MINE||g.kind==MISSILE||g.kind==BLADE))g.disabled=true;
+        switch(g.kind){
+            case WALL:case BOSS:
+                g.gap=mix(g.kind==BOSS?2.8f:2.52f,6.f,smooth(g.z/55));break;
+            case WAVE:g.top=2.36f+.5f*std::sin(g.phase);break;
+            case BREACH:g.top=3.5f+1.62f*std::sin(g.phase);break;
+            case ROCK:g.bottom=9*smooth((g.z-12)/32);g.top=g.bottom+3.3f;break;
+            case LASER:
+                g.bottom=1.05f+.42f*std::sin(g.phase);g.top=g.bottom+.52f;break;
+            case FREIGHT:g.danger=g.x+side*(6+.72f*std::sin(g.phase*.5f));break;
+            case TORNADO:case BLADE:g.danger=g.x+side*(5.7f+1.13f*std::sin(g.phase));break;
+            case MISSILE:case DRONE:
+                if(!g.locked){
+                    // Track the jet but never fire through the marked escape lane.
+                    float offset=x-g.x;
+                    if(std::fabs(offset)<2.9f)offset=2.9f*side;
+                    g.danger=clamp(g.x+offset,-9.6f,9.6f);
+                    g.locked=g.z<=speed*.51f;
+                }
+                break;
+            default:break;
+        }
+    }
+    // Signed clearance of the jet's core. Resolve impact and near miss from one boundary.
+    float clearance(const Gate& g)const{
+        if(g.disabled||g.kind==OPEN||g.kind==RAMP||g.kind==SECRET)return 100;
+        if(g.kind==WALL||g.kind==BOSS){
+            float horizontal=g.gap-std::fabs(x-g.x)-.45f;
+            return g.kind==WALL?high(horizontal,high(-altitude(),altitude()-4.08f)-.25f):low(horizontal,1.45f-std::fabs(altitude()-g.gy()));
+        }
+        if(g.kind==BLADE){
+            // Test the rotating spokes in the same frame as the rendered rotor.
+            float u=x-g.danger,v=altitude()-(g.bottom+g.top)*.5f;
+            float margin=std::sqrt(u*u+v*v)-.74f;
+            for(int i=0;i<3;++i){
+                float a=g.phase*.60f*3.22f+i*TAU/3;
+                float sx=std::cos(a)*g.half,sy=std::sin(a)*(g.top-g.bottom)*.5f;
+                float k=clamp((u*sx+v*sy)/(sx*sx+sy*sy),0,1);
+                float dx=u-k*sx,dy=v-k*sy;
+                margin=low(margin,std::sqrt(dx*dx+dy*dy)-.56f);
+            }
+            return margin;
+        }
+        float dx=std::fabs(x-g.danger);
+        if(g.kind==SPLIT)dx=std::fabs(dx-2.45f);
+        float y=altitude();
+        return high(dx-g.half-.45f,high(g.bottom-y,y-g.top)-.25f);
+    }
+    void collect(float dz,float dt,bool demo){
+        for(auto& p:pickups){
+            p.z-=dz;
+            if(p.z<24&&p.z>0&&powers[MAGNET]>0){
+                p.x=damp(p.x,x,21,dt);p.y=damp(p.y,altitude(),21,dt);
+            }
+            if(p.z<=0&&p.live){
+                p.live=false;
+                if(!demo&&std::fabs(x-p.x)<1.55f&&std::fabs(altitude()-p.y)<1.17f){
+                    ++coins;award(20*mult());burst(V(x,altitude(),0),gold,6);
+                }
+            }
+        }
+        pickups.erase(std::remove_if(pickups.begin(),pickups.end(),
+                    [](const Pickup& p){return !p.live;}),pickups.end());
+    }
+    void crash(Gate& g){
+        if(roll>0||powers[GHOST]>0||powers[TURBO]>0||(g.kind==MINE&&burning)){
+            if(g.kind==MINE){g.disabled=true;burst(V(g.danger,1,0),gold,45);}
+            announce(g.kind==MINE?"SMASH":"DODGE",award(250));audio.play(PERFECT);
+        }else if(powers[SHIELD]>0){
+            powers[SHIELD]=0;announce("SHIELD SAVED");burst(V(x,altitude(),0),ice,34);
+        }else if(hit<=0&&opt.discipline!=ZEN){
+            --hull;hit=.85f;
+            pursuit=hull<=0?1.f:low(.98f,pursuit+.52f);
+            audio.play(IMPACT);announce("HULL HIT");burst(V(x,altitude(),0),pink,67);
+        }
+    }
+    void strikeBoss(){
+        if(--bossHP>0){announce("CORE HIT");return;}
+        ++bosses;coins+=10;announce("BOSS DOWN",award(2000));
+        burst(V(x,altitude(),2),gold,85);
+        if(opt.discipline==BOSS_RUSH&&bosses<goal()){bossStart=sequence;bossHP=3;return;}
+        // Retire buffered attack walls, retaining their gates as a recovery stretch.
+        for(auto& g:course)if(g.live&&g.kind==BOSS)g.kind=OPEN;
+    }
+    void resolve(Gate& g,bool demo){
+        g.live=false;
+        float dx=std::fabs(x-g.x),dy=std::fabs(altitude()-g.gy());
+        bool risky=g.kind==SPLIT&&std::fabs(x-g.danger)<=1.24f;
+        bool stacked=g.kind==SPLIT&&dx<1.85f;
+        bool tunnel=stacked&&altitude()<.08f;
+        bool sky=stacked&&altitude()>3.4f;
+        if(sky||tunnel)dy=std::fabs(altitude()-(sky?4.45f:-.95f));
+        float margin=clearance(g);
+        bool caught=margin>0&&(risky||dx<=low(2.36f,g.gap))&&dy<=1.22f;
+        if(demo){if(caught)burst(V(x,altitude(),0),mint,18);return;}
+        if(margin>0&&margin<.78f){
+            ++nearMisses;announce("NEAR MISS",award(175*mult()));
+        }
+        if(!caught){
+            chain=0;
+            if(margin<=0)crash(g);
+            else if(margin>=.78f)announce("MISSED");
+            return;
+        }
+        ++chain;++gates;
+        if(chain>maxChain)maxChain=chain;
+        bool perfect=(risky||dx<.76f)&&dy<.65f;
+        int points=(perfect?150:100)*mult()*(burning?2:1)*(risky?3:sky||g.lane?2:1);
+        points=award(points);
+        energy=low(1,energy+(perfect?.28f:.185f));
+        pursuit=high(0,pursuit-.058f);
+        flash=1;
+        audio.play(perfect?PERFECT:PICKUP);
+        burst(V(x,altitude(),0),perfect?gold:mint,28);
+        if(margin>=.78f)announce(risky?"RISK BONUS":sky?"SKY ROUTE":perfect?"PERFECT":"GATE",points);
+        if(g.kind==BOSS)strikeBoss();
+        if(g.kind==SECRET||tunnel){
+            if(!tunnel)coins+=3;
+            energy=1;
+            // The submerged shortcut bypasses the next obstacle but retains its score gate.
+            for(auto& next:course)if(next.live){
+                if(next.kind!=BOSS)next.disabled=next.bypassed=true;
+                break;
+            }
+            if(opt.discipline==TIME_ATTACK)remaining+=2;
+            powers[TURBO]=high(powers[TURBO],2);announce("SECRET SHORTCUT");
+        }
+        if(g.power>=0){
+            static const float duration[]={10,30,5,6,7,15,6,7};
+            powers[g.power]=duration[g.power];announce(powerNames[g.power]);
+        }
+    }
+    void effects(float dt,float dz){
+        for(auto &s:sparks){
+            s.p=s.p+s.speed*dt;
+            s.p.z-=dz*.43f;s.speed.y-=8*dt;s.life-=dt;
+        }
+        for(int j=int(sparks.size())-1;j>=0;j--){
+            if(sparks[j].life<=0){sparks[j]=sparks.back();sparks.pop_back();}
+        }
+        for(int k=0;k<2;k++){
+            auto& path=trail[k];
+            for(auto& pt:path)pt.p.z-=dz;
+            while(!path.empty()&&path[0].p.z< -10)path.erase(path.begin());
+            if(path.empty()||path.back().p.z< -1.51f)
+                path.push_back({ship(V(k?.78f:-.78f,.04f,-1.36f)),t,boost});
+        }
+    }
+    void tick(float dt,int steer,bool burn,bool jump=false,bool dive=false,bool dodge=false){
+        if(mode!=TITLE&&mode!=PLAY)return;
+        bool demo=mode==TITLE;
+        if(demo&&t>180)reset(TITLE);
+        t+=dt;
+        for(auto& timer:powers)timer=high(0,timer-dt);
+        hit=high(0,hit-dt);flash=high(0,flash-dt*2.5f);notice=high(0,notice-dt);
+        roll=high(0,roll-dt);rollCooldown=high(0,rollCooldown-dt);
+        bool turbo=powers[TURBO]>0;
+        bool active=!demo&&(turbo||(burn&&energy>0));
+        if(active&&!burning)audio.play(BOOST);
+        burning=active;
+        if(active&&!turbo)energy=high(0,energy-dt*(.36f-.035f*profile.upgrade));
+        boost=damp(boost,active?1.f:0.f,10,dt);
+        speed=demo?18.f:cruise()*(1+boost*(profile.jet==3?.55f:.45f));
+        float dz=speed*dt;
+        dist+=dz;
+        maneuver(dt,steer,jump,dive,dodge,demo);
+        effects(dt,dz);
+        collect(dz,dt,demo);
+        for(auto& g:course){
+            g.z-=dz;
+            if(!g.live)continue;
+            animate(g,dt);
+            if(g.z<=0)resolve(g,demo);
+        }
+        while(!course.empty()&&course.front().z< -13)course.erase(course.begin());
+        while(course.back().z<155)addGate(course.back().z+(demo?31.f:spacing()));
+        if(demo)return;
+        if(opt.discipline==TIME_ATTACK){
+            remaining-=dt;
+            if(dist>=nextCheckpoint){
+                nextCheckpoint+=500;
+                remaining+=455.f/cruise();
+                announce("CHECKPOINT");
+            }
+        }
+        bool lost=hull<=0||(opt.discipline==TIME_ATTACK&&remaining<=0);
+        bool won=goal()&&progress()>=goal()&&(opt.level!=3||bosses>0);
+        if(lost||won){
+            cleared=!lost;
+            mode=RESULT;page();audio.play(cleared?CLEAR:DEFEAT);
+        }
+    }
+} game;
