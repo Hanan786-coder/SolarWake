@@ -688,10 +688,10 @@ void drawMenu(){
         else std::snprintf(buf,sizeof buf,"%s    %lld PTS",time,game.score);
         label(buf,l+.025f,.702f,.017f,yellow,.132f,.065f,1.09f,-1);
         if(nav.page==HELP){
-            const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","P / ESC","R","F11"};
-            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","PAUSE","RESTART","FULLSCREEN"};
-            for(int i=0;i<8;i++){
-                float y=.629f-i*.046f;
+            const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","J / LMB","K / RMB","P / ESC","R","F11"};
+            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON","GUIDED MISSILE","PAUSE","RESTART","FULLSCREEN"};
+            for(int i=0;i<10;i++){
+                float y=.629f-i*.037f;
                 label(binding[i],l+.028f,y,.016f,cyan,.135f,0,1,-1);
                 label(use[i],r-.028f,y,.016f,white,.135f,0,1,1);
             }
@@ -797,12 +797,69 @@ void drawMenu(){
     label(footer,0,.025f,.0145f,(scores.failed||opt.storage.failed)?yellow:soft,.125f,0,1.04f);
 }
 
-void drawInterface(){
+void drawShots(){
+    using namespace hazardArt;
+    for(const auto& s:game.shots){
+        V dir=unit(s.velocity);
+        if(s.guided){
+            missileBody(s.p,dir,unit(cross(V(0,1,0),dir)),gold,true);
+        }else{
+            V tail=s.p-dir*3.1f;
+            ribbon(world,s.p,tail,.073f,white*3);
+            ribbon(fx,s.p,tail,.18f,ice*2,.82f);
+        }
+    }
+    if(game.gunCooldown>.068f){
+        for(int side:{-1,1}){
+            V p=game.ship(V(side*.82f,.1f,.95f));
+            fx.gem(p,.19f,.23f,ice*3,game.t*29);
+        }
+    }
+}
+
+void gunsight(V eye,float lens,float edge){
+    const Gate* lock=game.lockOn();
+    V target=lock?Game::targetPoint(*lock):V(0,0,32);
+    // Match the camera and the bend used by the world vertex shader.
+    float scale=lens/(target.z-eye.z);
+    auto project=[&](float x,float y){
+        return V((x+bend(target.z)-eye.x)*scale,.552f+(y-eye.y)*scale);
+    };
+    V aim=project(game.x,game.altitude());
+    bool ready=game.missileCooldown<=0;
+    bool aligned=lock&&game.linedUp(target);
+    V color=aligned?mint:white;
+    if(lock){
+        V t=project(target.x,target.y);
+        float size=clamp(scale*1.65f,.028f,.092f);
+        for(int i:{-1,1})for(int j:{-1,1}){
+            float x=t.x+i*size,y=t.y+j*size;
+            V c=aligned?mint:gold;
+            line(x,y,x-i*.013f,y,.003f,c);
+            line(x,y,x,y-j*.013f,.003f,c);
+        }
+    }
+    for(int i:{-1,1}){
+        line(aim.x+i*.008f,aim.y,aim.x+i*.019f,aim.y,.0026f,color);
+        line(aim.x,aim.y+i*.008f,aim.x,aim.y+i*.015f,.0026f,color);
+        if(game.hitMarker>0)for(int j:{-1,1})
+            line(-.008f*i,.47f-.008f*j,-.018f*i,.47f-.018f*j,.003f,gold);
+    }
+    rect(edge-.241f,.119f,edge+.008f,.193f,dark,.74f);
+    label("J  CANNON",edge,.17f,.013f,game.gunCooldown>0?mint:white,.13f,0,1,1);
+    label(!ready?"K  RELOADING":lock?"K  LOCKED":"K  NO LOCK",edge,.145f,.014f,
+          !ready?ice:lock?gold:white,.13f,0,1,1);
+    rect(edge-.226f,.129f,edge,.133f,white,.23f);
+    rect(edge-.226f,.129f,edge-.226f*game.missileCooldown/Game::reload,.133f,ready?mint:ice);
+}
+
+void drawInterface(V eye,float lens){
     Game& g=game;
     if(g.mode!=PLAY){drawMenu();return;}
     char buf[96],clock[32];
     g.clockText(clock,sizeof clock);
     float edge=low(aspect*.5f-.054f,1.1f);
+    gunsight(eye,lens,edge);
     V aqua(.29f,1,.91f),coral(1,.34f,.39f),cream(1,.84f,.48f);
     rect(-aspect*.5f,.848f,aspect*.5f,1,V(.013f,.01f,.07f),.44f);
     label("SCORE",-edge,.935f,.014f,aqua,.128f,0,1.3f,-1);
@@ -888,7 +945,7 @@ void drawInterface(){
         label(g.message,0,y,.023f,col,.145f,.14f);
     }else if(g.t<1.2){
         rect(-.214f,.709f,.214f,.756f,dark,.8f);
-        label(g.inBoss()?"FLY INTO THE CORE":"CATCH GOLD   AVOID RED",0,.724f,.017f,white);
+        label(g.inBoss()?"FLY INTO THE CORE":"J  CANNON     K  MISSILE",0,.724f,.017f,white);
     }
 }
 
@@ -982,10 +1039,11 @@ struct Renderer {
         }
         Game& g=game;
         world.v.clear();fx.v.clear();hud.v.clear();
-        scenery();gates();drawHazards();jet();particles();drawInterface();
+        scenery();gates();drawHazards();jet();particles();drawShots();
         float shake=g.hit*g.hit*.18f;
         V eye(g.x*.79f+shake*std::sin(g.t*71),3.96f+(g.lift<0?1.f:.69f)*g.lift+shake*std::cos(g.t*60),-8.65f);
         float lens=(g.mode==TITLE?.868f:.945f-.045f*(g.cruise()-25.f)/35.f)-.096f*g.boost;
+        drawInterface(eye,lens);
         float curveS[3],curveC[3];
         const float amp[]={8.6f,3.8f,1.3f},offset[]={.4f,1.7f,-.9f},period[]={168,105,60};
         for(int i=0;i<3;i++){
@@ -1179,11 +1237,15 @@ void pointer(GLFWwindow* window,double x,double y,bool click){
     }
 }
 void hover(GLFWwindow* window,double x,double y){pointer(window,x,y,false);}
+bool gunMouse=false,missileMouse=false;
 void mouse(GLFWwindow* window,int button,int action,int){
+    if(button==GLFW_MOUSE_BUTTON_LEFT)gunMouse=game.mode==PLAY&&action==GLFW_PRESS;
+    if(button==GLFW_MOUSE_BUTTON_RIGHT)missileMouse=game.mode==PLAY&&action==GLFW_PRESS;
     if(button!=GLFW_MOUSE_BUTTON_LEFT||action!=GLFW_PRESS)return;
     double x,y;glfwGetCursorPos(window,&x,&y);pointer(window,x,y,true);
 }
 void focus(GLFWwindow*,int focused){
+    if(!focused)gunMouse=missileMouse=false;
     if(!focused&&game.mode==PLAY){go(PAUSED);audio.stop();}
 }
 
@@ -1228,7 +1290,8 @@ int main(int argc,char** argv){
         while(accum>=step){
             bool racing=game.mode==PLAY;
             game.tick(float(step),steer,held(GLFW_KEY_SPACE),held(GLFW_KEY_W)||held(GLFW_KEY_UP),
-                      held(GLFW_KEY_S)||held(GLFW_KEY_DOWN),held(GLFW_KEY_LEFT_SHIFT)||held(GLFW_KEY_RIGHT_SHIFT));
+                      held(GLFW_KEY_S)||held(GLFW_KEY_DOWN),held(GLFW_KEY_LEFT_SHIFT)||held(GLFW_KEY_RIGHT_SHIFT),
+                      held(GLFW_KEY_J)||gunMouse,held(GLFW_KEY_K)||missileMouse);
             if(racing)flight.update();
             accum-=step;
         }

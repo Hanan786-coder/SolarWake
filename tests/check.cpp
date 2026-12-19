@@ -222,6 +222,13 @@ void renderCheck(bool capture){
         }
     }
     profile=originalProfile;
+    setupMine(game,0,32);
+    for(int i=0;i<9;i++)game.tick(1.f/120,0,false,false,false,false,true,false);
+    frame(44);
+    setupMine(game,-7,36);
+    for(int i=0;i<5;i++)game.tick(1.f/120,0,false,false,false,false,false,true);
+    assert(game.shots.size()==1);
+    frame(45);
     for(int i=0;i<9;i++){
         game.reset(PLAY);
         game.dist=i==0?0:i==1?530:i*1000-890;

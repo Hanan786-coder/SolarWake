@@ -11,6 +11,8 @@ Start with **Campaign 1** to learn the controls, **Zen** to explore without dama
 | S or Down | Dive and hold below the surface. Release to rise. |
 | Shift | Roll through a hazard. The HUD tells you when the dodge recharges. |
 | Space | Hold for boost. Gates recharge the engine. Boost can smash mines. |
+| J or left mouse button | Hold for twin cannon fire. Steer the jet to aim. |
+| K or right mouse button | Launch a guided missile at the bracketed target. Hold to fire again after reloading. |
 | P or Esc | Pause or resume |
 | R | Restart |
 | F11 | Toggle fullscreen |
@@ -18,6 +20,14 @@ Start with **Campaign 1** to learn the controls, **Zen** to explore without dama
 The white tick below the jet shows your lateral position. Line it up with the green bar, then follow the prompts for height. A gold bar marks a risky alternative. Your jet's center determines clearance. Getting close without colliding earns a near-miss bonus.
 
 At a fork, follow the mint surface gate, climb for a coin trail, dive through the submerged shortcut or fly between the mines for triple gate points. The submerged path grants turbo and bypasses the next ordinary hazard. A purple tunnel also refills boost and grants a time bonus in Time Attack. Line up with the ramp for an automatic launch.
+
+## Shooting
+
+Try Zen or Campaign 1. Hold J from the start to shoot the practice drone before the first ring. Press R to restart, then try K. Practice drones fly in front of open gates and cannot hurt you.
+
+Gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. The weapons panel shows missile lock and the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
+
+Destroying a target earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles and fly through guardian cores as before.
 
 ## Modes and progression
 
@@ -38,9 +48,9 @@ Difficulty sets your starting speed and hull. Each kilometre raises the tier unt
 | Low bridge | Hold dive until the deck passes. |
 | Cargo ship, falling rock, breaching creature | Move away from the impact area. |
 | Tornado, whirlpool | Counter the pull early. |
-| Drone, tracking missile | Wait for target lock, then move or roll. |
+| Drone, tracking missile | Shoot the bracketed target or dodge after it locks on. |
 | Rotating blades, closing walls | Follow the marked opening. |
-| Mines, split path | Take the safe gate or use boost against a standalone mine. |
+| Mines, split path | Shoot or boost through standalone mines. Steer between the mines at a split. |
 
 ## Pickups and rewards
 

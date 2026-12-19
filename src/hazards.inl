@@ -248,11 +248,48 @@ void fallingRock(const Gate& g,float time){
     wakeRing(V(g.danger,.08f,g.z),r,dangerLight,-time*.75f);
 }
 
+// Revolve the body profile around the flight axis, from seeker to nozzle.
+void missileBody(V tip,V forward,V right,V accent,bool burning){
+    V up=cross(forward,right);
+    auto radial=[&](float a){return right*std::cos(a)+up*std::sin(a);};
+    auto axis=[&](float z){return tip-forward*z;};
+    const V shell(.85f,.91f,1.08f);
+    struct Ring {float z,r;V color;};
+    const Ring profile[]={{.32f,.115f,titanium},{.55f,.157f,shell},{.68f,.157f,accent},
+        {1.76f,.157f,shell},{1.91f,.157f,accent},{2.38f,.157f,shell},
+        {2.56f,.14f,titanium},{2.56f,.099f,shell}};
+    for(int j=0;j<12;j++){
+        V a=radial(TAU*j/12),b=radial(TAU*(j+1)/12);
+        float light=.67f+.3f*a.y+.13f*a.x;
+        V l=tip,r=tip;
+        for(auto& ring:profile){
+            V u=axis(ring.z)+a*ring.r,v=axis(ring.z)+b*ring.r;
+            world.quad(l,r,v,u,ring.color*light);
+            l=u;r=v;
+        }
+        world.tri(l,r,axis(2.56f),burning?white*3:armor);
+        if(burning){
+            fx.tri(l,r,axis(3.39f),gold*1.9f,.85f);
+            fx.tri(l,r,axis(4.13f+.15f*std::sin(game.t*63)),V(2,.26f,.04f),.52f);
+        }
+    }
+    for(int i=0;i<4;i++){
+        V fin=radial(PI*.25f+i*PI*.5f);
+        world.tri(axis(.72f)+fin*.14f,axis(1.18f)+fin*.32f,axis(1.11f)+fin*.14f,titanium);
+        V a=axis(1.66f)+fin*.14f,b=axis(2.25f)+fin*.52f;
+        V c=axis(2.54f)+fin*.52f,d=axis(2.41f)+fin*.14f;
+        world.quad(a,lerp(a,b,.7f),lerp(d,c,.7f),d,shell*.82f);
+        world.quad(lerp(a,b,.7f),b,c,lerp(d,c,.7f),accent);
+        world.beam(d,c,.043f,titanium);
+    }
+    if(burning)ribbon(fx,axis(3.4f),axis(7.2f),.16f,V(.79f,.7f,.55f),.32f);
+}
+
 void projectile(const Gate& g,float time,bool missile){
-    V c=g.disabled?ice*.32f:g.locked?dangerLight:warningLight;
+    V c=g.kind==OPEN?gold:g.disabled?ice*.32f:g.locked?dangerLight:warningLight;
     float y=(g.bottom+g.top)*.5f;
     V p(g.danger,y,g.z);
-    if(!g.disabled){
+    if(!g.disabled&&g.kind!=OPEN){
         wakeRing(V(g.danger,.08f,g.z),g.half, c,-time*.85f);
         for(int s=-1;s<=1;s+=2){
             V a=p+V(s*g.half,-.51f,-.17f);
@@ -264,21 +301,12 @@ void projectile(const Gate& g,float time,bool missile){
         }
     }
     if(missile){
-        V p0=p+V(0,.02f,-1.64f);
-        for(int s=-1;s<=1;s+=2){
-            V edge=p+V(s*.29f,0,-.39f), tail=p+V(s*.21f,0,1.17f);
-            V spine=p+V(0,.28f,.16f), keel=p-V(0,.22f,-.2f);
-            world.quad(p0,edge,tail,spine,titanium*(s>0?1.14f:.66f));
-            world.quad(p0,edge,tail,keel,armor*1.6f);
-            world.tri(edge,tail,p+V(s*.72f,-.04f,.93f),glass*1.6f);
-            world.beam(p0,edge,.043f,c);
-            V exhaust=p+V(s*.15f,0,1.18f), end=exhaust+V(s*.17f,0,1.45f+.33f*std::sin(time*25));
-            if(!g.disabled)ribbon(fx,exhaust,end,.18f,c,.7f);
-        }
-        world.gem(p0,.14f,.14f,c,0);
+        V nose=p-V(0,0,1.28f);
+        missileBody(nose,V(0,0,-1),V(-1,0,0),c,!g.disabled);
+        world.gem(nose,.095f,.095f,c*1.6f,0);
         return;
     }
-    V drone=p+V(0,2.7f,3.2f);
+    V drone=g.kind==OPEN?Game::targetPoint(g):p+V(0,2.7f,3.2f);
     block(drone,V(.57f,.27f,.32f),titanium);
     V face=drone-V(0,.04f,.37f);
     world.gem(face,.2f,.14f,c,time*1.8f);
@@ -290,7 +318,7 @@ void projectile(const Gate& g,float time,bool missile){
         rim(world,rotor+V(0,.02f),V(.49f,0,.49f),V(.12f,0,.12f),s*time*12,2.4f,6,c);
         world.gem(rotor,.13f,.19f,c,0);
     }
-    if(!g.disabled){
+    if(!g.disabled&&g.kind!=OPEN){
         world.gem(p,.28f,.21f,c*1.2f,time*4.9f);
         V wake=p+V(0,.13f,1.96f);
         ribbon(fx,p,wake,.36f,c,.61f);
@@ -645,8 +673,11 @@ void drawHazards(){
         // Retire solid barriers once passed so they cannot obscure the chase camera.
         if(!g.live&&g.z<-.55f)continue;
         float phase=g.phase*.60f;
-        switch(g.bypassed?OPEN:g.kind){
-            case OPEN:break;
+        switch(g.bypassed||g.destroyed?OPEN:g.kind){
+            case OPEN:
+                if(game.mode!=TITLE&&Game::shootable(g)&&Game::targetPoint(g).z>0)
+                    projectile(g,phase,false);
+                break;
             case LASER:laser(g,phase);break;
             case WAVE:wave(g,phase);break;
             case VORTEX:vortex(g,phase);break;
