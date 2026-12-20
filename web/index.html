@@ -26,6 +26,20 @@
     background:linear-gradient(#67ffe838,#67ffe838) center/1px 90% no-repeat,
       linear-gradient(#67ffe838,#67ffe838) center/90% 1px no-repeat,#07133066;
   }
+  #pad { display:none; position:absolute; left:max(3vw,env(safe-area-inset-left)); bottom:var(--bottom); }
+  .buttons #stick { display:none; }
+  .buttons { --key:clamp(44px,min(13vw,14vh),60px); }
+  .buttons #pad {
+    display:grid; grid-template:repeat(3,var(--key)) / repeat(3,var(--key));
+  }
+  #pad button { width:100%; height:100%; border-radius:28%; font-size:21px; }
+  #pad [data-bit="4"] { grid-area:1/2; }
+  #pad [data-bit="1"] { grid-area:2/1; }
+  #pad [data-bit="2"] { grid-area:2/3; }
+  #pad [data-bit="8"] { grid-area:3/2; }
+  @media (orientation:portrait) {
+    .buttons #pause { left:54%; bottom:calc(var(--bottom) + 4px); }
+  }
   #knob { position:absolute; inset:29%; border-radius:50%; background:#78fff3a6; border:1px solid #affff9; pointer-events:none; }
   #actions { right:max(4vw,env(safe-area-inset-right)); display:grid; grid-template-columns:auto auto; gap:9px; }
   #actions button:first-child { color:#ffce79; border-color:#ffbb66; }
@@ -49,9 +63,11 @@
       text-align:center; letter-spacing:.05em; font-size:14px; color:#c8c5ea;
     }
   }
+  #touch.buttons { --hint:"Left / right to steer · Up to jump · Down to dive"; }
   @media (max-aspect-ratio: 3/5) {
+    #touch.playing.buttons::after { bottom:calc(var(--bottom) + 3 * var(--key) + 2dvh); }
     #touch.playing::after {
-      content:"Drag to steer · Up to jump · Down to dive"; position:absolute;
+      content:var(--hint,"Drag to steer · Up to jump · Down to dive"); position:absolute; pointer-events:none;
       bottom:calc(var(--bottom) + 2 * var(--size) + 5dvh); width:100%; text-align:center; font-size:13px;
     }
   }
@@ -61,6 +77,12 @@
 <div id="touch">
   <div id="flight">
     <div id="stick" aria-label="Drag to steer, jump or dive"><div id="knob"></div></div>
+    <div id="pad" role="group" aria-label="Flight directions">
+      <button data-bit="4" aria-label="Jump or climb">&#9650;</button>
+      <button data-bit="1" aria-label="Steer left">&#9664;</button>
+      <button data-bit="2" aria-label="Steer right">&#9654;</button>
+      <button data-bit="8" aria-label="Dive">&#9660;</button>
+    </div>
     <div id="actions">
       <button data-bit="16">BOOST</button><button data-bit="32">ROLL</button>
       <button data-bit="128">MISSILE</button><button data-bit="64">FIRE</button>
@@ -86,6 +108,12 @@
   const knob = document.querySelector('#knob');
   const presses = new Map();
   let playing = false, pending = 0, steering = null;
+  let response = .5;
+  Module.steerAxis = 0;
+  Module.setControls = (buttons, sensitivity) => {
+    response = sensitivity / 100;
+    touch.classList.toggle('buttons', !!buttons);
+  };
   function enableTouch() {
     Module.touchEnabled = true;
     document.body.classList.add('mobile');
@@ -97,6 +125,7 @@
   function release(id) {
     if (id === steering) {
       steering = null;
+      Module.steerAxis = 0;
       knob.style.transform = '';
     }
     const button = presses.get(id)?.button;
@@ -127,7 +156,12 @@
     const y = (e.clientY - box.top) / radius - 1;
     const scale = radius * .59 / Math.max(1, Math.hypot(x,y));
     knob.style.transform = 'translate(' + x*scale + 'px,' + y*scale + 'px)';
-    const bits = (x < -.22 ? 1 : x > .22 ? 2 : 0) | (y < -.42 ? 4 : y > .42 ? 8 : 0);
+    // Preserve full deflection at every setting, soften small corrections near center.
+    const dead = .32 - .20 * response;
+    const travel = Math.max(0, Math.min(1, (Math.abs(x) - dead) / (1 - dead)));
+    Module.steerAxis = Math.sign(x) * travel ** (2.2 - 1.4 * response);
+    const vertical = .72 - .32 * response;
+    const bits = y < -vertical ? 4 : y > vertical ? 8 : 0;
     presses.set(steering, {bits});
   }
   touch.addEventListener('pointerdown', e => {

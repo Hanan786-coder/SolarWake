@@ -136,7 +136,7 @@ void arenaFire(float dt,bool fire,bool missile){
     a.bolts.erase(std::remove_if(a.bolts.begin(),a.bolts.end(),
         [](const Arena::Bolt& b){return b.life<=0;}),a.bolts.end());
 }
-void arenaTick(float dt,int steer,bool burn,bool up,bool down,bool dodge,bool fire,bool missile){
+void arenaTick(float dt,float steer,bool burn,bool up,bool down,bool dodge,bool fire,bool missile){
     auto& a=arena;
     if(a.dying>0){
         a.dying+=dt;
@@ -157,7 +157,7 @@ void arenaTick(float dt,int steer,bool burn,bool up,bool down,bool dodge,bool fi
         fire=missile=true;dodge=a.incoming||a.laser>0;
     }
     if(dodge&&!rollHeld&&rollCooldown<=0){
-        roll=.42f;rollCooldown=1.32f;rollDir=steer?float(steer):1;
+        roll=.42f;rollCooldown=1.32f;rollDir=steer?(steer<0?-1.f:1.f):1;
     }
     rollHeld=dodge;
     burning=burn&&(burning?energy>0:energy>.12f);

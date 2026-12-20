@@ -311,7 +311,7 @@ struct Game {
         float z=next==TITLE?24.f:high(40,speed*1.5f);
         do{addGate(z);z=course.back().z+(next==TITLE?31.f:spacing());}while(z<190||course.size()<3);
     }
-    void maneuver(float dt,int steer,bool jump,bool dive,bool dodge,bool demo){
+    void maneuver(float dt,float steer,bool jump,bool dive,bool dodge,bool demo){
         const Gate* target=upcoming();
         bool pilot=(demo||powers[PILOT]>0)&&target;
         if(pilot){jump=target->lane>0;dive=target->lane<0;}
@@ -319,7 +319,7 @@ struct Game {
         if(target&&target->kind==RAMP&&!dive&&std::fabs(target->x-x)<2.05f&&
            target->z<high(9.f,.225f*speed))jump=true;
         if(dodge&&!rollHeld&&rollCooldown<=0&&!demo){
-            roll=.42f;rollCooldown=1.32f;rollDir=steer?float(steer):x>0?-1.f:1.f;
+            roll=.42f;rollCooldown=1.32f;rollDir=steer?(steer<0?-1.f:1.f):x>0?-1.f:1.f;
             burst(V(x,altitude(),0),ice,14);
         }
         rollHeld=dodge;
@@ -644,7 +644,7 @@ struct Game {
         }
         shots.erase(std::remove_if(shots.begin(),shots.end(),[](const Shot& s){return s.p.z>=110;}),shots.end());
     }
-    void tick(float dt,int steer,bool burn,bool jump=false,bool dive=false,bool dodge=false,
+    void tick(float dt,float steer,bool burn,bool jump=false,bool dive=false,bool dodge=false,
               bool fire=false,bool missile=false){
         if(mode!=TITLE&&mode!=PLAY)return;
         bool demo=mode==TITLE;

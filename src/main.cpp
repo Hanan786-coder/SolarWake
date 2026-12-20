@@ -397,30 +397,44 @@ struct ScoreFile {
 struct Options {
     int discipline=ENDLESS,level=0,difficulty=0,volume=70,pace=100,brightness=100;
     bool fullscreen=false;
-    void defaults(){volume=70;pace=100;brightness=100;}
+    bool buttons=false;
+    int sensitivity=50;
+    void defaults(){
+        volume=70;pace=100;brightness=100;
+        buttons=false;sensitivity=50;
+    }
+    void applyTouchSettings()const{
+#ifdef __EMSCRIPTEN__
+        EM_ASM({Module.setControls($0,$1);},int(buttons),sensitivity);
+#endif
+    }
     ScoreFile storage;
     void load(const char* app){
         storage.setPath(app,"SolarWake-settings.txt");
         std::FILE* f=storage.openFile("rb");
         if(!f)return;
-        int a,b,c,d,e,full=0,mode=-1;
+        int a,b,c,d,e,full=0,mode=-1,pad=0,sense=50;
 #ifdef _MSC_VER
-        int n=fscanf_s(f,"SW1 %1d %1d %3d %3d %3d %1d %1d",&a,&b,&c,&d,&e,&full,&mode);
+        int n=fscanf_s(f,"SW1 %1d %1d %3d %3d %3d %1d %1d %1d %3d",&a,&b,&c,&d,&e,&full,&mode,&pad,&sense);
 #else
-        int n=std::fscanf(f,"SW1 %1d %1d %3d %3d %3d %1d %1d",&a,&b,&c,&d,&e,&full,&mode);
+        int n=std::fscanf(f,"SW1 %1d %1d %3d %3d %3d %1d %1d %1d %3d",&a,&b,&c,&d,&e,&full,&mode,&pad,&sense);
 #endif
         std::fclose(f);
-        if((n>=5&&n<=7)&&a>=0&&a<4&&b>=0&&b<6&&c>=0&&c<=100&&c%10==0&&
+        if((n>=5&&n<=9)&&a>=0&&a<4&&b>=0&&b<6&&c>=0&&c<=100&&c%10==0&&
            d>=75&&d<=125&&d%5==0&&e>=50&&e<=150&&e%10==0){
+            buttons=pad==1;
+            sensitivity=sense>=0&&sense<=100&&sense%10==0?sense:50;
             level=a;difficulty=b;volume=c;pace=d;brightness=e;fullscreen=full==1;
             discipline=level?CAMPAIGN:(mode>=TIME_ATTACK&&mode<=ZEN?mode:ENDLESS);
         }
     }
     void save(){
+        applyTouchSettings();
         std::FILE* f=storage.openFile("wb");
         storage.failed=true;
         if(!f)return;
-        bool ok=std::fprintf(f,"SW1 %d %d %d %d %d %d %d\n",level,difficulty,volume,pace,brightness,int(fullscreen),discipline)>0;
+        bool ok=std::fprintf(f,"SW1 %d %d %d %d %d %d %d %d %d\n",level,difficulty,volume,pace,brightness,
+                             int(fullscreen),discipline,int(buttons),sensitivity)>0;
         storage.failed=!storage.finishWrite(f)||!ok;
     }
 } opt;
@@ -659,7 +673,7 @@ void label(const char* msg,float x,float y,float h,V color,float weight=.119f,fl
 }
 // Rows drive drawing, keyboard navigation and pointer hit testing together.
 enum Action {GARAGE,LOG,MODEL,PAINT,TRAIL,UPGRADE,FLY,COURSE,DIFFICULTY,SETTINGS,GUIDE,QUIT,RESUME,RESTART,HOME,
-             VOLUME,PACE,BRIGHTNESS,FULLSCREEN,DEFAULTS,BACK,NEXT};
+             TOUCH_LAYOUT,SENSITIVITY,VOLUME,PACE,BRIGHTNESS,FULLSCREEN,DEFAULTS,BACK,NEXT};
 struct Item {Action action;const char* text;};
 const Item homeRows[]={{FLY,"START FLIGHT"},{COURSE,"MODE"},{DIFFICULTY,"DIFFICULTY"},
                        {GARAGE,"HANGAR"},{LOG,"PILOT LOG"},
@@ -674,8 +688,10 @@ const Item pauseRows[]={{RESUME,"RESUME"},{RESTART,"RESTART"},{SETTINGS,"SETTING
                         {QUIT,"QUIT GAME"},
 #endif
 };
-const Item optionRows[]={{VOLUME,"SOUND"},{PACE,"SPEED"},{BRIGHTNESS,"BRIGHTNESS"},
-                         {FULLSCREEN,"FULLSCREEN"},{DEFAULTS,"RESTORE DEFAULTS"},{BACK,"BACK"}};
+const Item optionRows[]={{TOUCH_LAYOUT,"STEERING"},{SENSITIVITY,"SENSITIVITY"},
+                         {VOLUME,"SOUND"},{PACE,"SPEED"},{BRIGHTNESS,"BRIGHTNESS"},
+                         {FULLSCREEN,"FULLSCREEN"},
+                         {DEFAULTS,"RESTORE DEFAULTS"},{BACK,"BACK"}};
 const Item resultRows[]={{NEXT,"NEXT LEVEL"},{RESTART,"RETRY"},{HOME,"MAIN MENU"}};
 const Item garageRows[]={{MODEL,"JET"},{PAINT,"PAINT"},{TRAIL,"TRAIL"},{UPGRADE,"BOOST UPGRADE"},{BACK,"BACK"}};
 const Item backRow[]={{BACK,"BACK"}};
@@ -683,20 +699,20 @@ bool nextLevel(){return game.cleared&&opt.level>0&&opt.level<3;}
 const Item* rows(){
     if(nav.page==HELP||nav.page==LOGBOOK)return backRow;
     if(nav.page==HANGAR)return garageRows;
-    if(nav.page==OPTIONS)return optionRows;
+    if(nav.page==OPTIONS)return optionRows+(touchControls?0:2);
     if(game.mode==RESULT)return resultRows+(nextLevel()?0:1);
     return game.mode==TITLE?homeRows:pauseRows;
 }
 int rowCount(){
     if(nav.page==HELP||nav.page==LOGBOOK)return 1;
     if(nav.page==HANGAR)return 5;
-    if(nav.page==OPTIONS)return std::size(optionRows);
+    if(nav.page==OPTIONS)return int(std::size(optionRows))-(touchControls?0:2);
     if(game.mode==TITLE)return std::size(homeRows);
     if(game.mode==RESULT)return nextLevel()?3:2;
     return std::size(pauseRows);
 }
 bool adjustable(Action a){
-    return a==MODEL||a==PAINT||a==TRAIL||a==COURSE||a==DIFFICULTY||a==VOLUME||a==PACE||a==BRIGHTNESS||a==FULLSCREEN;
+    return a==TOUCH_LAYOUT||a==SENSITIVITY||a==MODEL||a==PAINT||a==TRAIL||a==COURSE||a==DIFFICULTY||a==VOLUME||a==PACE||a==BRIGHTNESS||a==FULLSCREEN;
 }
 float leftSide(){return -low(aspect*.5f-.048f,1.03f);}
 const float panelWidth=.56f;
@@ -704,6 +720,7 @@ float rowY(int i){
     if(game.mode==RESULT)return .314f-.078f*i;
     if(nav.page==HELP||nav.page==LOGBOOK)return .216f;
     if(nav.page==HANGAR)return .575f-.075f*i;
+    if(nav.page==OPTIONS&&touchControls)return .64f-.061f*i;
     if(game.mode==TITLE&&nav.page==ROOT)return .64f-.061f*i;
     return .629f-.079f*i;
 }
@@ -741,7 +758,7 @@ void drawMenu(){
         label(buf,l+.025f,.702f,.017f,yellow,.132f,.065f,1.09f,-1);
         if(nav.page==HELP){
             const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","J / LMB","K / RMB","P / ESC","R","F11"};
-            const char* touchBinding[]={"STICK","DRAG UP","DRAG DOWN","ROLL","BOOST","FIRE","MISSILE","II","PAUSE MENU","SETTINGS"};
+            const char* touchBinding[]={opt.buttons?"LEFT / RIGHT":"STICK",opt.buttons?"UP":"DRAG UP",opt.buttons?"DOWN":"DRAG DOWN","ROLL","BOOST","FIRE","MISSILE","II","PAUSE MENU","SETTINGS"};
             const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON","GUIDED MISSILE","PAUSE","RESTART","FULLSCREEN"};
             for(int i=0;i<10;i++){
                 float y=.629f-i*.037f;
@@ -808,6 +825,8 @@ void drawMenu(){
             case TRAIL:value=trailNames[preview[2]];break;
             case COURSE:value=courses[selection()];break;
             case DIFFICULTY:value=difficultyNames[opt.difficulty];break;
+            case TOUCH_LAYOUT:value=opt.buttons?"BUTTONS":"JOYSTICK";break;
+            case SENSITIVITY:percent=opt.sensitivity;break;
             case FULLSCREEN:value=opt.fullscreen?"ON":"OFF";break;
             case VOLUME:percent=opt.volume;break;
             case PACE:percent=opt.pace;break;
@@ -818,8 +837,8 @@ void drawMenu(){
             if(item.action==VOLUME&&!percent)value="MUTE";
             else{std::snprintf(buf,sizeof buf,"%d%%",percent);value=buf;}
         }
-        if(item.action==VOLUME||item.action==BRIGHTNESS||item.action==PACE){
-            float fill=item.action==VOLUME?percent*.01f:item.action==PACE?(percent-75)/50.f:(percent-50)/100.f;
+        if(item.action==SENSITIVITY||item.action==VOLUME||item.action==BRIGHTNESS||item.action==PACE){
+            float fill=(item.action==VOLUME||item.action==SENSITIVITY)?percent*.01f:item.action==PACE?(percent-75)/50.f:(percent-50)/100.f;
             rect(r-.245f,y-.003f,r-.153f,y+.003f,accent,.24f);
             rect(r-.245f,y-.003f,r-.245f+.092f*fill,y+.003f,accent);
             label(value,r-.097f,y-.008f,.016f,accent,.145f);
@@ -845,7 +864,7 @@ void drawMenu(){
     }
     rect(-aspect*.5f,0,aspect*.5f,.066f,navy,.91f);
     const char* footer=profile.file.failed?"CHECK PILOT SAVE":scores.failed?"BEST NOT SAVED":opt.storage.failed?"SETTINGS NOT SAVED":
-        touchControls?(nav.page==HANGAR?"TAP ITEM TO BUY OR EQUIP":"DRAG STICK TO STEER     UP TO JUMP     DOWN TO DIVE"):
+        touchControls?(nav.page==HANGAR?"TAP ITEM TO BUY OR EQUIP":opt.buttons?"LEFT / RIGHT TO STEER     UP TO JUMP     DOWN TO DIVE":"DRAG STICK TO STEER     UP TO JUMP     DOWN TO DIVE"):
         nav.page==HANGAR?"LEFT / RIGHT    BROWSE      ENTER    BUY OR EQUIP      ESC    BACK":
         "UP / DOWN    SELECT      LEFT / RIGHT    CHANGE      ENTER    CONFIRM";
     label(footer,0,.025f,.0145f,(scores.failed||opt.storage.failed)?yellow:soft,.125f,0,1.04f);
@@ -1259,6 +1278,8 @@ void change(GLFWwindow* window,Action a,int d){
             game.reset(TITLE);break;
         }
         case DIFFICULTY:opt.difficulty=(opt.difficulty+d+6)%6;game.reset(TITLE);break;
+        case TOUCH_LAYOUT:opt.buttons=!opt.buttons;break;
+        case SENSITIVITY:opt.sensitivity=int(clamp(opt.sensitivity+10*d,0,100));break;
         case VOLUME:opt.volume=int(clamp(opt.volume+10*d,0,100));break;
         case BRIGHTNESS:opt.brightness=int(clamp(opt.brightness+10*d,50,150));break;
         case PACE:opt.pace=int(clamp(opt.pace+5*d,75,125));break;
@@ -1353,8 +1374,9 @@ void pointer(GLFWwindow* window,double x,double y,bool click){
             change(window,a,px<l+panelWidth-.148f?-1:1);return;
         }
         float track=(px-(l+panelWidth-.245f))/.092f;
-        if((a==VOLUME||a==BRIGHTNESS||a==PACE)&&track>=0&&track<=1){
+        if((a==SENSITIVITY||a==VOLUME||a==BRIGHTNESS||a==PACE)&&track>=0&&track<=1){
             int notch=int(10.f*track+.5f);
+            if(a==SENSITIVITY)opt.sensitivity=notch*10;
             if(a==VOLUME)opt.volume=notch*10;
             if(a==BRIGHTNESS)opt.brightness=50+notch*10;
             if(a==PACE)opt.pace=75+notch*5;
@@ -1424,7 +1446,7 @@ int main(int argc,char** argv){
 #endif
     static Renderer renderer;
     static bool ok=renderer.init();
-    opt.load(argc>0?argv[0]:"");
+    opt.load(argc>0?argv[0]:"");opt.applyTouchSettings();
     audio.prepare();
 #ifdef __EMSCRIPTEN__
     opt.fullscreen=false;
@@ -1471,7 +1493,11 @@ int main(int argc,char** argv){
 #endif
             return glfwGetKey(window,k)==GLFW_PRESS;
         };
-        int steer=int(held(GLFW_KEY_RIGHT)||held(GLFW_KEY_D))-int(held(GLFW_KEY_LEFT)||held(GLFW_KEY_A));
+        float steer=int(held(GLFW_KEY_RIGHT)||held(GLFW_KEY_D))-int(held(GLFW_KEY_LEFT)||held(GLFW_KEY_A));
+#ifdef __EMSCRIPTEN__
+        if(touchControls&&game.mode==PLAY&&steer==0)
+            steer=float(EM_ASM_DOUBLE({return Module.steerAxis;}));
+#endif
         while(accum>=step){
             bool racing=game.mode==PLAY;
             game.tick(float(step),steer,held(GLFW_KEY_SPACE),held(GLFW_KEY_W)||held(GLFW_KEY_UP),

@@ -43,7 +43,7 @@ void arenaHud(V eye,float lens,float edge){
         std::snprintf(buf,sizeof buf,"%d INCOMING   /   ROLL OR BOOST",a.incoming);
         banner(buf,.707f,.021f,coral);
     }else if(a.time<4){
-        banner(touchControls?"DRAG TO TURN AND CLIMB   /   HOLD FIRE":
+        banner(touchControls?opt.buttons?"ARROWS TO TURN AND CLIMB   /   HOLD FIRE":"DRAG TO TURN AND CLIMB   /   HOLD FIRE":
               "A/D TURN   W/S HEIGHT   HOLD J TO FIRE",.707f,.017f,white);
     }
 
