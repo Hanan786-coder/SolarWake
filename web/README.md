@@ -23,7 +23,13 @@ and pilot progress in local storage for each site and browser profile.
 Return to the main menu from pause, or close the tab to quit.
 
 On a touchscreen, tap Start Flight. Landscape gives the widest view.
-Drag the left stick sideways to steer, up to jump and down to dive.
+Open Settings from the title or pause menu. Choose Joystick or Buttons under
+Steering. Sensitivity adjusts the joystick from 0% (gentlest) to 100% (quickest)
+in 10% steps. The default is 50%. Both preferences survive a reload.
+
+Drag the left stick sideways to steer, up to jump and down to dive. Small
+drags make gentle turns. Drag to the edge for full steering at any setting.
+With Buttons, hold the left or right arrow to steer and use up or down for height.
 In boss arenas, drag sideways to turn and vertically to change altitude.
 Hold Fire or Boost while steering. Tap Roll to dodge, Missile to launch
 and the pause icon to open the menu. Portrait also has navigation buttons
