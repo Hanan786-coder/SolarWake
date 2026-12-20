@@ -16,8 +16,12 @@ void testRoutes(){
             auto& a=run.arena;
             float yaw=a.yawError(),dy=a.target().y-a.player.y;
             if(pilot)run.powers[PILOT]=1;
-            run.tick(dt,(yaw>.06f)-(yaw<-.06f),false,dy>1,dy<-1,
-                     a.incoming>0||a.laser>.42f,true,true);
+            V delta=a.player-a.boss;
+            float range2=delta.x*delta.x+delta.z*delta.z;
+            bool close=range2<18*18;
+            bool extend=close||(range2<42*42&&dot(delta,a.forward)>0);
+            run.tick(dt,extend?0:(yaw>.06f)-(yaw<-.06f),false,close||dy>1,!close&&dy<-1,
+                     a.incoming>0||(a.laser>0&&a.laser<.7f),true,true);
             return;
         }
         auto target=run.upcoming();
@@ -28,8 +32,11 @@ void testRoutes(){
         for(float& timer:run.powers)timer=0;
         if(pilot)run.powers[PILOT]=1;
         run.energy=1;
-        bool fire=!pilot&&(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
-        run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0,false,fire);
+        bool fire=(!pilot||!aimAssist())&&(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
+        bool evade=target->fighter.fired&&!target->fighter.resolved&&
+            (target->kind==TURRET?target->z<Gate::pulseImpact+.2f*run.speed:
+             target->kind==FIGHTER&&target->fighter.progress>.74f);
+        run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0,evade,fire);
         assert(run.hull==run.maxHull());
         assert(run.gates==int(id)+(run.upcoming()->id!=id));
     };

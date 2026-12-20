@@ -90,6 +90,8 @@ void testControls(){
     game.reset(PLAY);Gate mine;mine.kind=MINE;
     game.powers[SHIELD]=10;game.crash(mine);
     assert(!game.powers[SHIELD]&&game.hull==game.maxHull());
+    game.crash(mine);assert(game.hull==game.maxHull()&&game.protectedNow());
+    game.t+=2;
     game.crash(mine);assert(game.hull==game.maxHull()-1&&game.pursuit>0);
     opt.discipline=TIME_ATTACK;game.reset(PLAY);
     game.remaining=.001f;game.tick(.01f,0,false);
@@ -124,6 +126,63 @@ void setupMine(Game& run,float x,float z){
     g.danger=x;g.z=z;
     run.course[1].disabled=true;
 }
+void testDamageAndAim(){
+    constexpr float dt=1.f/120;
+    opt=Options();opt.volume=0;opt.discipline=BOSS_RUSH;
+    Game run;
+    for(int type=0;type<3;++type){
+        run.reset(PLAY);run.enterArena(type);
+        auto& a=run.arena;
+        a.player=V(0,10,-8);
+        run.tick(dt,0,false);
+        assert(run.hull==run.maxHull()-1&&run.protectedNow());
+        run.mode=PAUSED;run.tick(3,0,false);run.mode=PLAY;
+        assert(run.protectedNow());
+        a.player=V(0,10,-58);
+        bool seen=false,hidden=false;
+        for(int i=1;i<240;i++){
+            run.tick(dt,0,false);
+            seen|=!run.blinkOff();hidden|=run.blinkOff();
+            run.arenaDamage();
+            assert(run.hull==run.maxHull()-1);
+        }
+        run.tick(dt,0,false);
+        assert(seen&&hidden&&!run.protectedNow()&&!run.blinkOff());
+        run.arenaDamage();assert(run.hull==run.maxHull()-2);
+        run.reset(PLAY);run.enterArena(type);
+        run.arena.player=V(0,21,-8);run.tick(dt,0,false);
+        assert(run.hull==run.maxHull());
+        run.arena.player=V(0,10,-8);run.tick(dt,0,false,false,false,true);
+        assert(run.hull==run.maxHull());
+    }
+    opt.discipline=ENDLESS;
+    run.reset(PLAY,47);Gate hazard;hazard.kind=WALL;
+    run.crash(hazard);run.t+=1.99;run.crash(hazard);
+    assert(run.hull==run.maxHull()-1);
+    run.enterArena(0);run.arenaDamage();
+    assert(run.hull==run.maxHull()-1);
+    for(int level=0;level<6;++level){
+        opt.difficulty=level;
+        setupMine(run,6,36);
+        run.weapons(dt,0,false,true);
+        for(int i=0;i<10;i++)run.weapons(dt,0,false,false);
+        assert(run.shots.size()==1);
+        assert((run.shots.front().velocity.x>0)==(level<2));
+        run.enterArena(0);run.arena.boss.x=6;
+        run.arenaFire(dt,true,true);
+        assert(run.arena.bolts.size()==3);
+        assert((run.arena.bolts[0].velocity.x>0)==(level<2));
+        for(int i=0;i<10;i++)run.arenaFire(dt,false,false);
+        assert((run.arena.bolts.back().velocity.x>0)==(level<2));
+        if(level>=2){
+            run.enterArena(0);run.arena.player.y=10;
+            for(int i=0;i<90;i++)run.arenaFire(dt,false,i==0);
+            assert(run.bossHP==run.arena.maxHP-8);
+        }
+    }
+    opt=Options();opt.volume=0;
+}
+
 void testWeapons(){
     opt=Options();opt.volume=0;
     Game run;
@@ -154,7 +213,7 @@ void testWeapons(){
         setupMine(run,side,36);
         assert(run.shots.empty());
         fire(1,true);
-        assert(run.shots.size()==1&&run.shots[0].guided);
+        assert(run.shots.size()==1&&run.shots[0].missile);
         assert(run.shots[0].p.x==run.x&&run.shots[0].p.y<run.altitude()-.5f);
         fire(71,true);
         assert(run.course.front().destroyed&&run.missileCooldown>0);
@@ -454,7 +513,7 @@ void renderCheck(bool capture){
 }
 int main(int argc,char** argv){
     opt.volume=0;
-    testLog();testControls();testShip();testWeapons();testBarrier();testFighter();testTurrets();testArenas();testHazards();testRoutes();
+    testLog();testControls();testShip();testDamageAndAim();testWeapons();testBarrier();testFighter();testTurrets();testArenas();testHazards();testRoutes();
     std::cout<<"Simulation checks passed"<<std::endl;
     if(argc>1)renderCheck(std::string(argv[1])=="--capture");
 }

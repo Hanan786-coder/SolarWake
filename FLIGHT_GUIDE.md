@@ -12,7 +12,7 @@ Start with **Campaign 1** to learn the controls, **Zen** to explore without dama
 | Shift | Roll through a hazard. The HUD tells you when the dodge recharges. |
 | Space | Hold for boost. Gates recharge the engine. Boost can smash mines. |
 | J or left mouse button | Hold for twin cannon fire. Steer the jet to aim. |
-| K or right mouse button | Launch a guided missile at the bracketed target. Hold to fire again after reloading. |
+| K or right mouse button | Launch a missile. From Advanced onward, aim it manually. Hold to fire again after reloading. |
 | P or Esc | Pause or resume |
 | R | Restart |
 | F11 | Toggle fullscreen |
@@ -25,17 +25,21 @@ At a fork, follow the mint surface gate, climb for a coin trail, dive through th
 
 Try Zen or Campaign 1. Hold J from the start to shoot the practice drone before the first ring. Press R to restart, then try K. Practice drones fly in front of open gates and cannot hurt you.
 
-Gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. The weapons panel shows missile lock and the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
+On Beginner and Intermediate, gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. On Advanced, Expert, Insane and Nightmare, the panel reads **MANUAL**. Cannons fire ahead without snapping to targets and missiles fly straight without a lock. Lead moving targets and match their height. The weapons panel shows the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
 
 Destroying a drone, mine, missile or barrier earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles. In arenas, aim for the bracketed weak point.
 
 ### Enemy fighters
 
-The first red fighter banks in after the third gate in Campaign 1, Endless and Zen. Four cannon hits or one guided missile bring it down for 500 points times your multiplier. The four bars above its brackets show the remaining hull.
+The first red fighter banks in after the third gate in Campaign 1, Endless and Zen. Four cannon hits or one missile bring it down for 500 points times your multiplier. The four bars above its brackets show the remaining hull.
 
 When INCOMING appears, the fighter has picked your current position. Move sideways, climb or dive and hold clear until the countdown ends. You can also press Shift at SHIFT NOW to roll through the burst. Once fired, the shots keep coming even if you destroy the fighter. Return to the gate after the attack.
 
+After a hull hit or a shield absorption, the jet blinks for two seconds of flight time. You can keep steering and firing without taking another hit. Pausing freezes the timer.
+
 ## Boss arenas
+
+Flying into a guardian at hull height counts as a hit. Climb above it, dive below it or roll through the close pass. Zen remains damage-free.
 
 Select **Mode → Boss Rush** to fight all three guardians immediately. In a campaign, the course objective starts the fight. Destroy the guardian to clear that campaign.
 
@@ -45,7 +49,7 @@ Select **Mode → Boss Rush** to fight all three guardians immediately. In a cam
 | 2 · Hydra | 20 coins | Roll when the three missiles are in the air, or boost into a turn to evade them. |
 | 3 · Kraken | 30 gates | Destroy both marked turrets while dodging their barrage. Then attack the central core between laser warnings. |
 
-A/D now turn through a full circle. Hold W to climb or S to descend. On touchscreens, use the stick for both. Follow the edge arrows to find the target again. Hold J for cannons and press K with a lock. Watch for **CORE OPEN** as the core blocks damage during attack countdowns. Boost recharges when released.
+A/D now turn through a full circle. Hold W to climb or S to descend. On touchscreens, use the stick for both. Follow the edge arrows to find the target again. Hold J for cannons and press K for missiles. Watch for **CORE OPEN** as the core blocks damage during attack countdowns. Boost recharges when released.
 
 Each victory earns 10 coins and 2,000 base points. In Endless, Time Attack, Survival and Zen, a guardian appears every 5 km. Course distance and the Time Attack countdown pause during the fight. In Zen, hold Boost and Roll together for half a second to skip without a reward.
 
