@@ -66,6 +66,15 @@ void testLog(){
 }
 void testControls(){
     opt=Options();opt.volume=0;
+    Game fine,full;
+    fine.reset(PLAY,47);full.reset(PLAY,47);
+    for(int i=0;i<20;i++){
+        fine.tick(1.f/120,.25f,false);
+        full.tick(1.f/120,1,false);
+    }
+    assert(fine.x>0&&std::fabs(fine.x*4-full.x)<.001f);
+    fine.tick(1.f/120,-.25f,false,false,false,true);
+    assert(fine.rollDir==-1);
     game.reset(PLAY);
     for(int i=0;i<40;i++)game.tick(1.f/120,1,true,true);
     assert(game.lift>3&&game.x>2&&game.boost>.5f);
