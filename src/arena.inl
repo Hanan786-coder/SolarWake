@@ -41,11 +41,7 @@ void leaveArena(bool skipped){
     arena=Arena();
 }
 void arenaDamage(){
-    if(hit>0||roll>0||powers[GHOST]>0||powers[TURBO]>0||opt.discipline==ZEN)return;
-    if(powers[SHIELD]>0)powers[SHIELD]=0;
-    else --hull;
-    hit=1.05f;audio.play(IMPACT);
-    burst(V(0,altitude(),1),pink,42);
+    if(takeHit())burst(V(0,altitude(),1),pink,42);
 }
 void arenaAttacks(float dt){
     auto& a=arena;
@@ -179,11 +175,13 @@ void arenaTick(float dt,float steer,bool burn,bool up,bool down,bool dodge,bool 
     speed=14+boost*(profile.jet==3?17:14);
     a.player=a.player+a.forward*(speed*dt);
     V sep=a.player-a.boss;
-    // Slip around the guardian's hull during a close pass.
-    float radius=std::sqrt(sep.x*sep.x+sep.z*sep.z);
-    if(radius<17){
-        V normal=a.toward();
-        a.player=a.boss+normal*17+V(0,sep.y,0);
+    // Allow overflights and dives. At hull height deflect the jet around the guardian.
+    constexpr float contactRadius=8.f;
+    float radial2=sep.x*sep.x+sep.z*sep.z;
+    if(radial2<contactRadius*contactRadius&&std::fabs(sep.y)<4.5f){
+        arenaDamage();
+        V normal=radial2>.0001f?a.toward():a.forward*(-1.f);
+        a.player=a.boss+normal*contactRadius+V(0,sep.y,0);
         a.player=a.player+cross(normal,V(0,1,0))*(speed*dt);
     }
     lift=a.player.y-1.25f;

@@ -1160,7 +1160,8 @@ struct Renderer {
         world.v.clear();fx.v.clear();hud.v.clear();
         if(g.inBoss())drawArena();
         else {scenery();gates();drawHazards();}
-        jet();particles();drawShots();
+        if(!g.blinkOff())jet();
+        particles();drawShots();
         float shake=g.hit*g.hit*.18f;
         V eye(g.x*.79f+shake*std::sin(g.t*71),3.96f+(g.lift<0?1.f:.69f)*g.lift+shake*std::cos(g.t*60),-8.65f);
         float lens=(g.mode==TITLE?.868f:.945f-.045f*(g.cruise()-25.f)/35.f)-.096f*g.boost;

@@ -69,7 +69,11 @@ struct Game {
     Arena arena;
     int nextArena=5000;
     Mode mode=TITLE;
-    double t=0,dist=0;
+    double t=0,dist=0,protectedUntil=0;
+    bool protectedNow()const{return t<protectedUntil;}
+    bool blinkOff()const{
+        return mode==PLAY&&protectedNow()&&int((protectedUntil-t)*10)%2==1;
+    }
     float x=0,v=0,speed=25,energy=0,boost=0,hit=0,flash=0,notice=0;
     long long score=0,best=0;
     bool newRecord=false,cleared=false,burning=false;
@@ -465,16 +469,24 @@ struct Game {
         pickups.erase(std::remove_if(pickups.begin(),pickups.end(),
                     [](const Pickup& p){return !p.live;}),pickups.end());
     }
+    // Use simulation time so protection survives arena transitions and freezes on pause.
+    bool takeHit(){
+        if(protectedNow()||roll>0||powers[GHOST]>0||powers[TURBO]>0||opt.discipline==ZEN)return false;
+        protectedUntil=t+2.0;
+        if(powers[SHIELD]>0){
+            powers[SHIELD]=0;announce("SHIELD SAVED");burst(V(x,altitude(),0),ice,34);
+            return false;
+        }
+        --hull;hit=.85f;audio.play(IMPACT);
+        return true;
+    }
     void crash(Gate& g){
         if(roll>0||powers[GHOST]>0||powers[TURBO]>0||(g.kind==MINE&&burning)){
             if(g.kind==MINE){g.disabled=true;burst(V(g.danger,1,0),gold,45);}
             announce(g.kind==MINE?"SMASH":"DODGE",award(250));audio.play(PERFECT);
-        }else if(powers[SHIELD]>0){
-            powers[SHIELD]=0;announce("SHIELD SAVED");burst(V(x,altitude(),0),ice,34);
-        }else if(hit<=0&&opt.discipline!=ZEN){
-            --hull;hit=.85f;
+        }else if(takeHit()){
             pursuit=hull<=0?1.f:low(.98f,pursuit+.52f);
-            audio.play(IMPACT);announce("HULL HIT");burst(V(x,altitude(),0),pink,67);
+            announce("HULL HIT");burst(V(x,altitude(),0),pink,67);
         }
     }
     #include "arena.inl"
