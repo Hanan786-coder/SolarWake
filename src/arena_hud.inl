@@ -84,7 +84,7 @@ void arenaHud(V eye,float lens,float edge){
             if(game.hitMarker>0)
                 line(x+i*.009f,y+j*.009f,x+i*.021f,y+j*.021f,.004f,white);
         }
-        if(!aimed&&std::fabs(p.y-a.player.y)>3.5f+.17f*p.z){
+        if(!aimed&&std::fabs(p.y-a.player.y)>(aimAssist()?3.5f+.17f*p.z:2.65f)){
             float h=y>.54f?y-half-.045f:y+half+.019f;
             float u=clamp(x,-edge+.062f,edge-.062f);
             rect(u-.062f,h-.008f,u+.062f,h+.025f,dark,.85f);
@@ -110,7 +110,7 @@ void arenaHud(V eye,float lens,float edge){
           1-game.rollCooldown/1.32f,game.rollCooldown>0?muted:mint);
     gauge(.105f,touchControls?"CANNON":"J CANNON",1-game.gunCooldown/.125f,aimed?cue:white);
     if(game.missileCooldown>0)std::snprintf(buf,sizeof buf,"RELOAD %.1f",game.missileCooldown);
-    else std::snprintf(buf,sizeof buf,"%s%s",touchControls?"":"K ",locked?"LOCKED":"NO LOCK");
+    else std::snprintf(buf,sizeof buf,"%s%s",touchControls?"":"K ",!aimAssist()?"MANUAL":locked?"LOCKED":"NO LOCK");
     gauge(.315f,buf,1-game.missileCooldown/Game::reload,game.missileCooldown>0?ice:locked?amber:muted);
     if(opt.discipline==ZEN){
         banner("HOLD BOOST + ROLL TO SKIP",.119f,.016f,white);

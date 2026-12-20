@@ -759,7 +759,7 @@ void drawMenu(){
         if(nav.page==HELP){
             const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","J / LMB","K / RMB","P / ESC","R","F11"};
             const char* touchBinding[]={opt.buttons?"LEFT / RIGHT":"STICK",opt.buttons?"UP":"DRAG UP",opt.buttons?"DOWN":"DRAG DOWN","ROLL","BOOST","FIRE","MISSILE","II","PAUSE MENU","SETTINGS"};
-            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON","GUIDED MISSILE","PAUSE","RESTART","FULLSCREEN"};
+            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON",aimAssist()?"GUIDED MISSILE":"MANUAL MISSILE","PAUSE","RESTART","FULLSCREEN"};
             for(int i=0;i<10;i++){
                 float y=.629f-i*.037f;
                 label(touchControls?touchBinding[i]:binding[i],l+.028f,y,.016f,cyan,.135f,0,1,-1);
@@ -874,7 +874,7 @@ void drawShots(){
     using namespace hazardArt;
     for(const auto& s:game.shots){
         V dir=unit(s.velocity);
-        if(s.guided){
+        if(s.missile){
             missileBody(s.p,dir,unit(cross(V(0,1,0),dir)),gold,true);
         }else{
             V tail=s.p-dir*3.1f;
@@ -927,7 +927,7 @@ void gunsight(V eye,float lens,float edge){
     }
     if(touchControls){
         float x=low(edge-.34f,.55f);
-        label(!ready?"RELOADING":lock?"LOCKED":"NO LOCK",x,.072f,.017f,
+        label(!ready?"RELOADING":!aimAssist()?"MANUAL":lock?"LOCKED":"NO LOCK",x,.072f,.017f,
               !ready?ice:lock?gold:white,.13f);
         rect(x-.083f,.053f,x+.083f,.059f,white,.23f);
         rect(x-.083f,.053f,x+.083f-.166f*game.missileCooldown/Game::reload,.059f,ready?mint:ice);
@@ -935,7 +935,7 @@ void gunsight(V eye,float lens,float edge){
     }
     rect(edge-.241f,.119f,edge+.008f,.193f,dark,.74f);
     label("J  CANNON",edge,.17f,.013f,game.gunCooldown>0?mint:white,.13f,0,1,1);
-    label(!ready?"K  RELOADING":lock?"K  LOCKED":"K  NO LOCK",edge,.145f,.014f,
+    label(!ready?"K  RELOADING":!aimAssist()?"K  MANUAL":lock?"K  LOCKED":"K  NO LOCK",edge,.145f,.014f,
           !ready?ice:lock?gold:white,.13f,0,1,1);
     rect(edge-.226f,.129f,edge,.133f,white,.23f);
     rect(edge-.226f,.129f,edge-.226f*game.missileCooldown/Game::reload,.133f,ready?mint:ice);

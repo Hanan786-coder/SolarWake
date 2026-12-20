@@ -58,9 +58,11 @@ constexpr Beat sections[][4]={
     {{0,MISSILE},{-1,WALL},{-2,WAVE},{-1,BRIDGE}}
 };
 
+bool aimAssist(){return opt.difficulty<2;}
+
 struct Shot {
     V p,velocity;
-    bool guided;
+    bool missile;
     unsigned target;
 };
 
@@ -586,7 +588,7 @@ struct Game {
         gunCooldown=high(0,gunCooldown-dt);
         missileCooldown=high(0,missileCooldown-dt);
         hitMarker=high(0,hitMarker-dt);
-        auto lock=lockOn();
+        auto lock=aimAssist()?lockOn():nullptr;
         if(lock&&(lock->kind==BARRIER||lock->kind==FIGHTER||lock->kind==TURRET)&&powers[PILOT]>0&&linedUp(targetPoint(*lock)))fire=true;
         if(fire&&gunCooldown<=0){
             gunCooldown=.1f;
@@ -601,9 +603,9 @@ struct Game {
             }
             if(hitMarker<=0)audio.play(CANNON);
         }
-        if(missile&&missileCooldown<=0&&lock){
+        if(missile&&missileCooldown<=0&&(lock||!aimAssist())){
             missileCooldown=reload;
-            shots.push_back({V(x,altitude()-.68f,.92f),V(0,0,98),true,lock->id});
+            shots.push_back({V(x,altitude()-.68f,.92f),V(0,0,98),true,lock?lock->id:0u});
             audio.play(LAUNCH);
         }
         // Targets are still at their pre-step depth. Intersect their swept plane
@@ -611,7 +613,7 @@ struct Game {
         for(auto& shot:shots){
             V start=shot.p;
             // Clear the fuselage before turning toward either side.
-            if(shot.guided&&start.z>=3.3f){
+            if(shot.missile&&aimAssist()&&start.z>=3.3f){
                 for(const Gate& g:course)if(g.id==shot.target&&shootable(g)){
                     V delta=targetPoint(g)-start;
                     float rate=(shot.velocity.z+(g.kind==FIGHTER?0:speed))/high(1,delta.z);
@@ -633,7 +635,7 @@ struct Game {
                 }
                 if(diff.x*diff.x+diff.y*diff.y>1.21f)continue;
                 if(g.kind==FIGHTER||g.kind==TURRET){
-                    g.fighter.hull=shot.guided?0:g.fighter.hull-1;
+                    g.fighter.hull=shot.missile?0:g.fighter.hull-1;
                     if(g.fighter.hull>0){
                         shot.p.z=120;hitMarker=.09f;
                         burst(p,gold,8);

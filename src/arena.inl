@@ -89,12 +89,12 @@ void arenaFire(float dt,bool fire,bool missile){
         gunCooldown=.125f;
         for(int side:{-1,1}){
             V p=a.player+a.right*(side*.82f)+a.forward;
-            V dir=a.aimed()?unit(a.point(index)-p):a.forward;
+            V dir=aimAssist()&&a.aimed()?unit(a.point(index)-p):a.forward;
             a.bolts.push_back({p,dir*163,.95f,index,false});
         }
         if(hitMarker<=0)audio.play(CANNON);
     }
-    if(missile&&missileCooldown<=0&&a.locked()){
+    if(missile&&missileCooldown<=0&&(!aimAssist()||a.locked())){
         missileCooldown=reload;
         a.bolts.push_back({a.player+V(0,-.68f,0)+a.forward,a.forward*92,2,index,true});
         audio.play(LAUNCH);
@@ -103,7 +103,7 @@ void arenaFire(float dt,bool fire,bool missile){
     for(auto& b:a.bolts){
         bool hostile=b.target==3;
         V goal=hostile?a.player:a.point(b.target);
-        if(b.guided){
+        if(b.missile){
             if(hostile){
                 if(roll>0){b.life=0;burst(a.local(b.p),gold,8);continue;}
                 float magnitude=std::sqrt(dot(b.velocity,b.velocity));
@@ -111,20 +111,29 @@ void arenaFire(float dt,bool fire,bool missile){
                 if(b.life>3.25f&&boost<.45f)
                     b.velocity=unit(lerp(unit(b.velocity),unit(goal-b.p),dt*5))*magnitude;
                 ++a.incoming;
-            }else if(b.life<1.97f)b.velocity=unit(goal-b.p)*92;
+            }else if(aimAssist()&&b.life<1.97f)b.velocity=unit(goal-b.p)*92;
         }
         b.life-=dt;
         V step=b.velocity*dt;
-        V d=b.p+step*clamp(dot(goal-b.p,step)/high(.00001f,dot(step,step)),0,1)-goal;
+        auto intersects=[&](V center,float radius){
+            V d=b.p+step*clamp(dot(center-b.p,step)/high(.00001f,dot(step,step)),0,1)-center;
+            return dot(d,d)<=radius*radius;
+        };
+        // A manual shot can strike either moving turret, regardless of the HUD selection.
+        bool contact=false;
+        if(!hostile&&!aimAssist()&&a.shielded()){
+            for(int i=0;i<2;i++)if(a.turrets[i]>0&&intersects(a.turret(i),2.25f)){
+                b.target=i;contact=true;break;
+            }
+        }else contact=intersects(goal,hostile?1.65f:b.target<0?2.65f:2.25f);
         b.p=b.p+step;
-        float radius=hostile?1.65f:b.target<0?2.65f:2.25f;
-        if(dot(d,d)>radius*radius)continue;
+        if(!contact)continue;
         b.life=0;
         if(hostile){arenaDamage();continue;}
         if(b.target<0&&!a.exposed){burst(a.local(b.p),ice,3);continue;}
         int& hp=b.target<0?bossHP:a.turrets[b.target];
         if(hp<=0)continue;
-        hp=std::max(0,hp-(b.guided?8:1));
+        hp=std::max(0,hp-(b.missile?8:1));
         hitMarker=a.impactFlash=.1f;
         burst(a.local(b.p),gold,hp==0?60:5);
         if(!hp)audio.play(IMPACT);
@@ -146,11 +155,15 @@ void arenaTick(float dt,float steer,bool burn,bool up,bool down,bool dodge,bool 
     }else a.skip=0;
     a.time+=dt;a.impactFlash=high(0,a.impactFlash-dt);
     a.boss=V(8*std::sin(.61f*a.time),10+2.2f*std::sin(.76f*a.time),5*std::sin(.42f*a.time));
-    if(powers[PILOT]>0){
+    if(aimAssist()&&powers[PILOT]>0){
         float angle=a.yawError();
         steer=(angle>.045f)-(angle<-.045f);
         up=a.target().y>a.player.y+1;down=a.target().y<a.player.y-1;
-        fire=missile=true;dodge=a.incoming||a.laser>0;
+        V offset=a.player-a.boss;
+        float range2=offset.x*offset.x+offset.z*offset.z;
+        if(range2<18*18){up=true;down=false;}
+        if(range2<18*18||(range2<42*42&&dot(offset,a.forward)>0))steer=0;
+        fire=missile=true;dodge=a.incoming||(a.laser>0&&a.laser<.7f);
     }
     if(dodge&&!rollHeld&&rollCooldown<=0){
         roll=.42f;rollCooldown=1.32f;rollDir=steer?(steer<0?-1.f:1.f):1;

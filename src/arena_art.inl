@@ -37,7 +37,7 @@ void drawArena(){
     }
     for(const auto& b:a.bolts){
         V p=a.local(b.p),dir=unit(a.direction(b.velocity));
-        if(b.guided){
+        if(b.missile){
             bool hostile=b.target==3;
             missileBody(p,dir,unit(cross(V(0,1,0),dir)),hostile?pink:gold,true);
             if(hostile){
