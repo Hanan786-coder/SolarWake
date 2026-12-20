@@ -161,24 +161,52 @@ void testDamageAndAim(){
     assert(run.hull==run.maxHull()-1);
     run.enterArena(0);run.arenaDamage();
     assert(run.hull==run.maxHull()-1);
+    for(int mode:{ENDLESS,CAMPAIGN,TIME_ATTACK,SURVIVAL,ZEN,BOSS_RUSH}){
+        opt.discipline=mode;
+        opt.level=mode==CAMPAIGN?1:0;
+        for(int level=0;level<6;++level){
+            opt.difficulty=level;
+            run.reset(PLAY,47);
+            if(mode==BOSS_RUSH){
+                run.arena.boss.x=6;
+                run.arenaFire(dt,true,true);
+                for(int i=0;i<10;i++)run.arenaFire(dt,false,false);
+                assert(run.arena.bolts.size()==3);
+                for(const auto& b:run.arena.bolts)assert(b.velocity.x==0&&b.velocity.y==0);
+                continue;
+            }
+            auto& gate=run.course.front();
+            gate.kind=BARRIER;gate.x=.9f;gate.z=36;Game::configure(gate);
+            run.powers[PILOT]=3;
+            run.weapons(dt,0,false,false);
+            assert(run.shots.empty());
+            run.weapons(dt,0,true,true);
+            assert(run.shots.size()==3);
+            // The cannons converge symmetrically even when the target is off-center.
+            assert(std::fabs(run.shots[0].velocity.x+run.shots[1].velocity.x)<.001f);
+            for(int i=0;i<10;i++)run.weapons(dt,0,false,false);
+            assert(run.shots.back().missile&&run.shots.back().velocity.x==0);
+        }
+    }
+    opt.discipline=ENDLESS;
     for(int level=0;level<6;++level){
         opt.difficulty=level;
         setupMine(run,6,36);
         run.weapons(dt,0,false,true);
         for(int i=0;i<10;i++)run.weapons(dt,0,false,false);
         assert(run.shots.size()==1);
-        assert((run.shots.front().velocity.x>0)==(level<2));
+        assert(run.shots.front().velocity.x==0&&run.shots.front().velocity.y==0);
         run.enterArena(0);run.arena.boss.x=6;
         run.arenaFire(dt,true,true);
         assert(run.arena.bolts.size()==3);
-        assert((run.arena.bolts[0].velocity.x>0)==(level<2));
         for(int i=0;i<10;i++)run.arenaFire(dt,false,false);
-        assert((run.arena.bolts.back().velocity.x>0)==(level<2));
-        if(level>=2){
-            run.enterArena(0);run.arena.player.y=10;
-            for(int i=0;i<90;i++)run.arenaFire(dt,false,i==0);
-            assert(run.bossHP==run.arena.maxHP-8);
-        }
+        for(const auto& b:run.arena.bolts)assert(b.velocity.x==0&&b.velocity.y==0);
+        run.enterArena(0);
+        for(int i=0;i<90;i++)run.arenaFire(dt,false,i==0);
+        assert(run.bossHP==run.arena.maxHP-8);
+        run.enterArena(0);run.powers[PILOT]=3;
+        for(int i=0;i<60;i++)run.tick(dt,0,false);
+        assert(run.arena.heading==0&&run.arena.bolts.empty());
     }
     opt=Options();opt.volume=0;
 }
@@ -216,7 +244,7 @@ void testWeapons(){
         assert(run.shots.size()==1&&run.shots[0].missile);
         assert(run.shots[0].p.x==run.x&&run.shots[0].p.y<run.altitude()-.5f);
         fire(71,true);
-        assert(run.course.front().destroyed&&run.missileCooldown>0);
+        assert(!run.course.front().destroyed&&run.missileCooldown>0);
     }
 
     // The opening drone is optional and destroying it leaves the gate intact.
@@ -281,7 +309,7 @@ void testFighter(){
     for(int i=0;i<130;i++)run.tick(dt,0,false);
     assert(run.hull==run.maxHull()-1&&run.bullets.empty());
     for(int i=0;i<320;i++)run.tick(dt,0,false);
-    assert(run.course.front().id!=run.rival.id&&run.lockOn()==&run.rival);
+    assert(run.course.front().id!=run.rival.id&&run.hudTarget()==&run.rival);
     assert(run.hull==run.maxHull()-2);
     for(int i=0;i<300&&run.fighting();i++)run.tick(dt,0,false,false,false,false,true,true);
     assert(run.rival.destroyed&&run.rival.fighter.hull==0);
@@ -383,7 +411,10 @@ void testArenas(){
             assert(!run.bosses&&!run.coins&&!run.score);
         }else{
             run.bossHP=1;
-            for(int j=0;j<400&&run.inBoss();j++)run.tick(dt,0,false,false,false,false,true,true);
+            for(int j=0;j<400&&run.inBoss();j++){
+                float yaw=run.arena.yawError();
+                run.tick(dt,(yaw>.02f)-(yaw<-.02f),false,false,false,false,true,true);
+            }
             assert(run.bosses==1&&run.coins==10&&run.score==2000);
         }
         assert(!run.inBoss()&&run.remaining==clock&&run.dist==dist);

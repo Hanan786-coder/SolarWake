@@ -1,7 +1,7 @@
 // Arena positions are world coordinates. Render in a heading-relative frame
 // that keeps world height intact for the shared water reflection pass.
 struct Arena {
-    struct Bolt {V p,velocity; float life; int target; bool missile;};
+    struct Bolt {V p,velocity; float life; bool hostile,missile;};
     std::vector<Bolt> bolts;
     V player{0,10,-58},boss{0,10,0},forward{0,0,1},right{1,0,0};
     V beamStart,beamDir;
@@ -28,14 +28,10 @@ struct Arena {
     }
     V point(int index)const{return index<0?boss:turret(index);}
     V target()const{return point(selected());}
-    bool locked()const{return aimAssist()&&!dying&&dot(unit(target()-player),forward)>.72f;}
     bool aimed()const{
         V q=local(target());
-        if(!aimAssist()){
-            float dy=q.y-player.y,r=shielded()?2.25f:2.65f;
-            return q.z>0&&q.x*q.x+dy*dy<r*r;
-        }
-        return q.z>0&&std::fabs(q.x)<2.4f+.16f*q.z&&std::fabs(q.y-player.y)<3.5f+.17f*q.z;
+        float dy=q.y-player.y,r=shielded()?2.25f:2.65f;
+        return q.z>0&&q.x*q.x+dy*dy<r*r;
     }
     float yawError()const{
         V q=local(target());

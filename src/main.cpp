@@ -759,7 +759,7 @@ void drawMenu(){
         if(nav.page==HELP){
             const char* binding[]={"A / D","W / UP","S / DOWN","SHIFT","SPACE","J / LMB","K / RMB","P / ESC","R","F11"};
             const char* touchBinding[]={opt.buttons?"LEFT / RIGHT":"STICK",opt.buttons?"UP":"DRAG UP",opt.buttons?"DOWN":"DRAG DOWN","ROLL","BOOST","FIRE","MISSILE","II","PAUSE MENU","SETTINGS"};
-            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON",aimAssist()?"GUIDED MISSILE":"MANUAL MISSILE","PAUSE","RESTART","FULLSCREEN"};
+            const char* use[]={"STEER","JUMP","DIVE","ROLL DODGE","BOOST / SMASH MINES","CANNON","MANUAL MISSILE","PAUSE","RESTART","FULLSCREEN"};
             for(int i=0;i<10;i++){
                 float y=.629f-i*.037f;
                 label(touchControls?touchBinding[i]:binding[i],l+.028f,y,.016f,cyan,.135f,0,1,-1);
@@ -891,27 +891,28 @@ void drawShots(){
 }
 
 void gunsight(V eye,float lens,float edge){
-    const Gate* lock=game.lockOn();
-    V target=lock?Game::targetPoint(*lock):V(0,0,32);
+    const Gate* marker=game.hudTarget();
+    V target=marker?Game::targetPoint(*marker):V(0,0,32);
     // Match the camera and the bend used by the world vertex shader.
     float scale=lens/(target.z-eye.z);
     auto project=[&](float x,float y){
         return V((x+bend(target.z)-eye.x)*scale,.552f+(y-eye.y)*scale);
     };
-    V aim=project(game.x,game.altitude());
+    float sightScale=lens/(32.f-eye.z);
+    V aim((game.x+bend(32.f)-eye.x)*sightScale,.552f+(game.altitude()-eye.y)*sightScale);
     bool ready=game.missileCooldown<=0;
-    bool aligned=lock&&game.linedUp(target);
+    bool aligned=marker&&game.linedUp(target);
     V color=aligned?mint:white;
-    if(lock){
+    if(marker){
         V t=project(target.x,target.y);
-        float size=clamp(scale*(lock->kind==FIGHTER?2.22f:1.65f),.028f,.102f);
-        if(lock->kind==FIGHTER||lock->kind==TURRET){
-            int count=lock->fighter.capacity;
+        float size=clamp(scale*(marker->kind==FIGHTER?2.22f:1.65f),.028f,.102f);
+        if(marker->kind==FIGHTER||marker->kind==TURRET){
+            int count=marker->fighter.capacity;
             float step=low(.021f,.15f/count);
             for(int i=0;i<count;i++){
                 float x=t.x+(i-count*.5f)*step;
                 rect(x,t.y+size+.008f,x+step-.002f,t.y+size+.015f,dark);
-                if(i<lock->fighter.hull)rect(x,t.y+size+.009f,x+step-.002f,t.y+size+.014f,pink);
+                if(i<marker->fighter.hull)rect(x,t.y+size+.009f,x+step-.002f,t.y+size+.014f,pink);
             }
         }
         for(int i:{-1,1})for(int j:{-1,1}){
@@ -929,16 +930,16 @@ void gunsight(V eye,float lens,float edge){
     }
     if(touchControls){
         float x=low(edge-.34f,.55f);
-        label(!ready?"RELOADING":!aimAssist()?"MANUAL":lock?"LOCKED":"NO LOCK",x,.072f,.017f,
-              !ready?ice:lock?gold:white,.13f);
+        label(!ready?"RELOADING":"MANUAL",x,.072f,.017f,
+              !ready?ice:white,.13f);
         rect(x-.083f,.053f,x+.083f,.059f,white,.23f);
         rect(x-.083f,.053f,x+.083f-.166f*game.missileCooldown/Game::reload,.059f,ready?mint:ice);
         return;
     }
     rect(edge-.241f,.119f,edge+.008f,.193f,dark,.74f);
     label("J  CANNON",edge,.17f,.013f,game.gunCooldown>0?mint:white,.13f,0,1,1);
-    label(!ready?"K  RELOADING":!aimAssist()?"K  MANUAL":lock?"K  LOCKED":"K  NO LOCK",edge,.145f,.014f,
-          !ready?ice:lock?gold:white,.13f,0,1,1);
+    label(!ready?"K  RELOADING":"K  MANUAL",edge,.145f,.014f,
+          !ready?ice:white,.13f,0,1,1);
     rect(edge-.226f,.129f,edge,.133f,white,.23f);
     rect(edge-.226f,.129f,edge-.226f*game.missileCooldown/Game::reload,.133f,ready?mint:ice);
 }

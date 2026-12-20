@@ -14,7 +14,7 @@ void arenaHud(V eye,float lens,float edge){
     }
 
     bool shield=a.shielded(),open=shield||a.exposed;
-    bool aimed=a.aimed(),locked=a.locked();
+    bool aimed=a.aimed();
     V cue=!open?muted:aimed?mint:amber;
     rect(-.397f,.762f,.397f,.848f,dark,.83f);
     label(game.enemy(),-.374f,.80f,.027f,white,.15f,.16f,1.08f,-1);
@@ -84,14 +84,14 @@ void arenaHud(V eye,float lens,float edge){
             if(game.hitMarker>0)
                 line(x+i*.009f,y+j*.009f,x+i*.021f,y+j*.021f,.004f,white);
         }
-        if(!aimed&&std::fabs(p.y-a.player.y)>(aimAssist()?3.5f+.17f*p.z:2.65f)){
+        if(!aimed&&std::fabs(p.y-a.player.y)>(shield?2.25f:2.65f)){
             float h=y>.54f?y-half-.045f:y+half+.019f;
             float u=clamp(x,-edge+.062f,edge-.062f);
             rect(u-.062f,h-.008f,u+.062f,h+.025f,dark,.85f);
             label(p.y>a.player.y?"CLIMB":"DIVE",u,h,.017f,amber,.14f);
         }
     }
-    float depth=clamp(p.z,12,110);
+    constexpr float depth=32;
     float ax=-eye.x*lens/(depth-eye.z),ay=.552f+(a.player.y-eye.y)*lens/(depth-eye.z);
     for(int i:{-1,1}){
         line(ax+i*.009f,ay,ax+i*.021f,ay,.003f,aimed?cue:white);
@@ -110,8 +110,8 @@ void arenaHud(V eye,float lens,float edge){
           1-game.rollCooldown/1.32f,game.rollCooldown>0?muted:mint);
     gauge(.105f,touchControls?"CANNON":"J CANNON",1-game.gunCooldown/.125f,aimed?cue:white);
     if(game.missileCooldown>0)std::snprintf(buf,sizeof buf,"RELOAD %.1f",game.missileCooldown);
-    else std::snprintf(buf,sizeof buf,"%s%s",touchControls?"":"K ",!aimAssist()?"MANUAL":locked?"LOCKED":"NO LOCK");
-    gauge(.315f,buf,1-game.missileCooldown/Game::reload,game.missileCooldown>0?ice:locked?amber:muted);
+    else std::snprintf(buf,sizeof buf,"%sMANUAL",touchControls?"":"K ");
+    gauge(.315f,buf,1-game.missileCooldown/Game::reload,game.missileCooldown>0?ice:mint);
     if(opt.discipline==ZEN){
         banner("HOLD BOOST + ROLL TO SKIP",.119f,.016f,white);
         if(a.skip>0)rect(-.2f,.104f,-.2f+.4f*a.skip/.45f,.11f,mint);

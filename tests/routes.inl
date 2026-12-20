@@ -32,7 +32,7 @@ void testRoutes(){
         for(float& timer:run.powers)timer=0;
         if(pilot)run.powers[PILOT]=1;
         run.energy=1;
-        bool fire=(!pilot||!aimAssist())&&(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
+        bool fire=(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
         bool evade=(target->kind==TURRET&&target->fighter.fired&&!target->fighter.resolved&&
                     target->z<Gate::pulseImpact+.2f*run.speed)||
                    (run.incoming()>0&&run.incoming()<.3f);

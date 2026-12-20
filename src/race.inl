@@ -58,12 +58,9 @@ constexpr Beat sections[][4]={
     {{0,MISSILE},{-1,WALL},{-2,WAVE},{-1,BRIDGE}}
 };
 
-bool aimAssist(){return opt.difficulty<2;}
-
 struct Shot {
     V p,velocity;
     bool missile;
-    unsigned target;
 };
 
 #include "arena.h"
@@ -599,7 +596,8 @@ struct Game {
                 (g.kind==TURRET&&!g.fighter.resolved)||
                 (g.kind==FIGHTER&&g.fighter.age>0));
     }
-    const Gate* lockOn()const{
+    // HUD markers only. Weapon trajectories never consult this selection.
+    const Gate* hudTarget()const{
         if(fighting()){
             auto gate=upcoming();
             if(gate&&shootable(*gate)&&(gate->kind==TURRET||
@@ -624,24 +622,22 @@ struct Game {
         gunCooldown=high(0,gunCooldown-dt);
         missileCooldown=high(0,missileCooldown-dt);
         hitMarker=high(0,hitMarker-dt);
-        auto lock=aimAssist()?lockOn():nullptr;
-        if(lock&&(lock->kind==BARRIER||lock->kind==FIGHTER||lock->kind==TURRET)&&powers[PILOT]>0&&linedUp(targetPoint(*lock)))fire=true;
         if(fire&&gunCooldown<=0){
             gunCooldown=.1f;
             auto frame=pose();
-            V aim=lock&&linedUp(targetPoint(*lock))?targetPoint(*lock):V(x,altitude(),32);
+            V aim(x,altitude(),32);
             for(int side:{-1,1}){
                 V muzzle=frame(V(side*.82f,.1f,.95f));
-                float closing=lock&&lock->kind==FIGHTER?155.f:155.f+speed;
+                float closing=155.f+speed;
                 V velocity=(aim-muzzle)*(closing/high(1.f,aim.z-muzzle.z));
                 velocity.z=155.f;
-                shots.push_back({muzzle,velocity,false,0});
+                shots.push_back({muzzle,velocity,false});
             }
             if(hitMarker<=0)audio.play(CANNON);
         }
-        if(missile&&missileCooldown<=0&&(lock||!aimAssist())){
+        if(missile&&missileCooldown<=0){
             missileCooldown=reload;
-            shots.push_back({V(x,altitude()-.68f,.92f),V(0,0,98),true,lock?lock->id:0u});
+            shots.push_back({V(x,altitude()-.68f,.92f),V(0,0,98),true});
             audio.play(LAUNCH);
         }
         // Targets are still at their pre-step depth. Intersect their swept plane
@@ -659,17 +655,6 @@ struct Game {
         }
         for(auto& shot:shots){
             V start=shot.p;
-            // Clear the fuselage before turning toward either side.
-            if(shot.missile&&aimAssist()&&start.z>=3.3f){
-                for(auto candidate:targets)if(candidate->id==shot.target&&shootable(*candidate)){
-                    auto& g=*candidate;
-                    V delta=targetPoint(g)-start;
-                    float rate=(shot.velocity.z+(g.kind==FIGHTER?0:speed))/high(1,delta.z);
-                    shot.velocity.x=clamp(delta.x*rate,-105,105);
-                    shot.velocity.y=clamp(delta.y*rate,-105,105);
-                    break;
-                }
-            }
             shot.p=start+shot.velocity*dt;
             for(auto candidate:targets)if(shootable(*candidate)){
                 auto& g=*candidate;
