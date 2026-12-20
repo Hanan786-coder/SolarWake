@@ -12,7 +12,7 @@ Start with **Campaign 1** to learn the controls, **Zen** to explore without dama
 | Shift | Roll through a hazard. The HUD tells you when the dodge recharges. |
 | Space | Hold for boost. Gates recharge the engine. Boost can smash mines. |
 | J or left mouse button | Hold for twin cannon fire. Steer the jet to aim. |
-| K or right mouse button | Launch a missile. From Advanced onward, aim it manually. Hold to fire again after reloading. |
+| K or right mouse button | Launch a missile straight ahead. Hold to fire again after reloading. |
 | P or Esc | Pause or resume |
 | R | Restart |
 | F11 | Toggle fullscreen |
@@ -25,7 +25,7 @@ At a fork, follow the mint surface gate, climb for a coin trail, dive through th
 
 Try Zen or Campaign 1. Hold J from the start to shoot the practice drone before the first ring. Press R to restart, then try K. Practice drones fly in front of open gates and cannot hurt you.
 
-On Beginner and Intermediate, gold brackets mark a missile target. Steer and change height until the brackets turn mint for cannon aim assistance. On Advanced, Expert, Insane and Nightmare, the panel reads **MANUAL**. Cannons fire ahead without snapping to targets and missiles fly straight without a lock. Lead moving targets and match their height. The weapons panel shows the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
+Every mode and difficulty uses **manual aim**. The brackets mark targets and turn mint when aligned. They never steer your jet or shots. Cannons fire ahead and missiles fly straight, even with no enemy nearby. Autopilot helps you navigate the course, but you still control the weapons and fly boss encounters yourself. Lead moving targets and match their height. The weapons panel shows the 1.8 second reload. The cannon has unlimited ammunition. Mouse buttons fire in the same direction as the keyboard controls.
 
 Destroying a drone, mine, missile or barrier earns 200 points times your multiplier. You still need to pass through the gate. Shoot standalone mines, intercept missiles or hit a drone's glowing attack orb. Dodge solid obstacles. In arenas, aim for the bracketed weak point.
 

@@ -4,7 +4,7 @@
 
 Solar Wake is a C++17 arcade flight game for Windows and the browser. Race across the ocean, break barriers, dodge turret fire and take on three guardians in free flight.
 
-Start with Campaign 1 for a short course or select Boss Rush to jump into combat. Use A/D to steer, W/S for height, J for cannons, K for guided missiles, Shift to roll and Space to boost.
+Start with Campaign 1 for a short course or select Boss Rush to jump into combat. Use A/D to steer, W/S for height, J for cannons, K for straight-flying missiles, Shift to roll and Space to boost.
 
 - [Flight guide](FLIGHT_GUIDE.md) covers the courses, guardian attacks, unlocks and test commands.
 - [Browser setup](web/README.md) covers WebAssembly, touch controls and hosting.
