@@ -33,9 +33,9 @@ void testRoutes(){
         if(pilot)run.powers[PILOT]=1;
         run.energy=1;
         bool fire=(!pilot||!aimAssist())&&(target->kind==BARRIER||target->kind==FIGHTER||target->kind==TURRET)&&!target->disabled;
-        bool evade=target->fighter.fired&&!target->fighter.resolved&&
-            (target->kind==TURRET?target->z<Gate::pulseImpact+.2f*run.speed:
-             target->kind==FIGHTER&&target->fighter.progress>.74f);
+        bool evade=(target->kind==TURRET&&target->fighter.fired&&!target->fighter.resolved&&
+                    target->z<Gate::pulseImpact+.2f*run.speed)||
+                   (run.incoming()>0&&run.incoming()<.3f);
         run.tick(dt,pilot?0:steer,true,!pilot&&target->lane>0,!pilot&&target->lane<0,evade,fire);
         assert(run.hull==run.maxHull());
         assert(run.gates==int(id)+(run.upcoming()->id!=id));

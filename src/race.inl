@@ -96,6 +96,14 @@ struct Game {
     std::vector<Spark> sparks;
     std::vector<Wake> trail[2];
     std::vector<Shot> shots;
+    // The gate only triggers the encounter. The jet and its rounds outlive that gate.
+    Gate rival;
+    std::vector<FighterBullet> bullets;
+    bool fighting()const{return rival.kind==FIGHTER&&!rival.destroyed;}
+    float bulletTime()const{return .76f-.035f*opt.difficulty;}
+    float incoming()const{
+        return bullets.empty()?0.f:bullets.front().remaining;
+    }
     static constexpr float reload=1.8f;
     float gunCooldown=0,missileCooldown=0,hitMarker=0;
 
@@ -175,11 +183,11 @@ struct Game {
             if(g->disabled||g->fighter.resolved)return "CLEAR";
             return touch?"FIRE / MISSILE":"J FIRE / K MISSILE";
         }
-        if(g->kind==FIGHTER){
-            auto& f=g->fighter;
-            if(f.fired&&!f.resolved)return (f.impact-f.progress)*f.approach/speed<.37f?(touch?"ROLL NOW":"SHIFT NOW"):"MOVE";
-            if(g->disabled||f.resolved)return "CLEAR";
-            return g->locked?"MOVE OFF LINE":(touch?"FIRE / MISSILE":"J FIRE / K MISSILE");
+        if(incoming()>0&&incoming()<.37f)return touch?"ROLL NOW":"SHIFT NOW";
+        if(g->kind==FIGHTER&&!g->bypassed){
+            if(!fighting())return "CLEAR";
+            if(rival.locked||incoming()>0)return "MOVE OFF LINE";
+            return touch?"FIRE / MISSILE":"J FIRE / K MISSILE";
         }
         if(g->kind==BARRIER)return g->disabled?"GATE OPEN":"FIRE AT CORE";
         if(g->disabled)return "CLEAR";
@@ -258,7 +266,6 @@ struct Game {
             float depth=course.back().z+approach;
             if(opt.level||dist+depth<nextArena){
                 g.kind=FIGHTER;
-                g.fighter.approach=approach;
                 z=g.z=depth;
                 nextFighter=i+12;
             }
@@ -361,29 +368,44 @@ struct Game {
         lean=damp(lean,clamp(-v*.024f,-.51f,.51f),16,dt);
         pitch=damp(pitch,clamp(climb*.012f,-.23f,.21f),15,dt);
     }
-    void intercept(Gate& g){
-        auto& f=g.fighter;
-        f.progress=clamp(1-g.z/f.approach,0,1);
-        float t=f.progress,side=g.x>0?-1.f:1.f;
-        // Bank in from the outside, hold a firing line, then climb away.
-        float entry=1-smooth(t/.26f),exit=smooth((t-.76f)/.24f);
-        f.position=V(g.x+side*(7*entry-12*exit+.66f*std::sin(t*11)),
-                     1.52f+entry*3+exit*8,24-13*t+exit*12);
-        if(!g.disabled&&!g.locked&&t>=f.lock){
-            g.locked=true;
+    void updateFighter(float dt){
+        // Each salvo commits to a lane. Sidestepping, changing height or rolling
+        // remains effective even after the fighter has been destroyed.
+        for(auto& b:bullets){
+            b.position=b.position+b.velocity*low(dt,b.remaining);
+            b.remaining-=dt;
+            if(b.remaining<=0&&std::fabs(x-b.position.x)<.92f&&
+               std::fabs(altitude()-b.position.y)<.8f)crash(rival);
+        }
+        bullets.erase(std::remove_if(bullets.begin(),bullets.end(),
+            [](const FighterBullet& b){return b.remaining<=0;}),bullets.end());
+        if(!fighting())return;
+        auto& f=rival.fighter;
+        f.age+=dt;
+        float side=rival.x>0?-1.f:1.f;
+        float entry=1-smooth(f.age/.7f);
+        // Hold a firing line on entry, then strafe across the course.
+        float chase=smooth((f.age-1.55f)/1.25f);
+        float center=mix(rival.x,x,chase);
+        float lane=center+side*(7*entry+(.55f+1.65f*chase)*std::sin(f.age*2.55f));
+        f.position.x=damp(f.position.x,clamp(lane,-8.5f,8.5f),8,dt);
+        f.position.y=1.45f+entry*3+.22f*std::sin(f.age*3);
+        f.position.z=18+6*entry+1.3f*std::cos(f.age*1.55f);
+        f.volley-=dt;
+        if(!rival.locked&&f.volley<=Interceptor::warning){
+            rival.locked=true;
             f.aim=V(x,altitude(),0);
         }
-        if(!g.disabled&&!f.fired&&t>=f.launch){
-            f.fired=true;
-            f.origin=f.position;
-            audio.play(LAUNCH);
+        if(f.volley>0)return;
+        float flight=bulletTime();
+        for(int i=-1;i<=1;i++){
+            V muzzle=f.position+V(i*1.35f,-.07f,i?-.95f:-2.3f);
+            V end=f.aim+V(i*3.1f,0,0);
+            bullets.push_back({muzzle,(end-muzzle)*(1.f/flight),flight});
         }
-        if(f.fired&&!f.resolved&&t>=f.impact){
-            f.resolved=true;
-            if(std::fabs(x-f.aim.x)<1.35f&&std::fabs(altitude()-f.aim.y)<1.f){
-                crash(g);
-            }else announce("EVADED",award(150*mult()));
-        }
+        audio.play(LAUNCH);
+        rival.locked=false;
+        f.volley=2.45f-.1f*opt.difficulty;
     }
     void animate(Gate& g,float dt){
         if(g.kind==TURRET&&!g.bypassed&&upcoming()==&g){
@@ -399,7 +421,15 @@ struct Game {
                 else announce("PULSE EVADED",award(150*mult()));
             }
         }
-        if(g.kind==FIGHTER&&!g.bypassed&&upcoming()==&g)intercept(g);
+        if(g.kind==FIGHTER&&!g.disabled&&!g.bypassed&&!g.fighter.fired&&upcoming()==&g){
+            g.fighter.fired=true;
+            if(!fighting()){
+                rival=g;
+                auto& f=rival.fighter;
+                f.hull=f.capacity=8+opt.difficulty/2;
+                f.position=V(g.x+(g.x>0?-7:7),4.45f,25);
+            }
+        }
         if(g.kind==BARRIER&&g.destroyed)
             g.opening=low(1,g.opening+dt*high(4.5f,2*speed/high(g.z,.1f)));
         g.phase+=dt*2.25f*(powers[FREEZE]>0?.12f:1.f);
@@ -567,9 +597,15 @@ struct Game {
         return g.live&&!g.disabled&&!g.destroyed&&
                (g.kind==OPEN||g.kind==MINE||g.kind==DRONE||g.kind==MISSILE||g.kind==BARRIER||
                 (g.kind==TURRET&&!g.fighter.resolved)||
-                (g.kind==FIGHTER&&g.fighter.progress>0&&g.fighter.progress<.8f));
+                (g.kind==FIGHTER&&g.fighter.age>0));
     }
     const Gate* lockOn()const{
+        if(fighting()){
+            auto gate=upcoming();
+            if(gate&&shootable(*gate)&&(gate->kind==TURRET||
+               (gate->kind==BARRIER&&gate->z>3&&gate->z<115)))return gate;
+            return &rival;
+        }
         for(const Gate& g:course)if(shootable(g)){
             V p=targetPoint(g);
             if(g.kind==TURRET&&upcoming()==&g)return &g;
@@ -610,11 +646,23 @@ struct Game {
         }
         // Targets are still at their pre-step depth. Intersect their swept plane
         // so even a full-boost pass cannot skip a hit between ticks.
+        if(shots.empty())return;
+        // Visit the fighter at its actual depth so a closer obstacle can block it.
+        std::vector<Gate*> targets;
+        targets.reserve(course.size()+1);
+        for(auto& g:course)if(shootable(g))targets.push_back(&g);
+        if(fighting()){
+            auto pos=std::find_if(targets.begin(),targets.end(),[&](const Gate* g){
+                return targetPoint(*g).z>rival.fighter.position.z;
+            });
+            targets.insert(pos,&rival);
+        }
         for(auto& shot:shots){
             V start=shot.p;
             // Clear the fuselage before turning toward either side.
             if(shot.missile&&aimAssist()&&start.z>=3.3f){
-                for(const Gate& g:course)if(g.id==shot.target&&shootable(g)){
+                for(auto candidate:targets)if(candidate->id==shot.target&&shootable(*candidate)){
+                    auto& g=*candidate;
                     V delta=targetPoint(g)-start;
                     float rate=(shot.velocity.z+(g.kind==FIGHTER?0:speed))/high(1,delta.z);
                     shot.velocity.x=clamp(delta.x*rate,-105,105);
@@ -623,7 +671,8 @@ struct Game {
                 }
             }
             shot.p=start+shot.velocity*dt;
-            for(Gate& g:course)if(shootable(g)){
+            for(auto candidate:targets)if(shootable(*candidate)){
+                auto& g=*candidate;
                 V p=targetPoint(g);
                 float approach=g.kind==FIGHTER?0:dz;
                 if(p.z<start.z||p.z>shot.p.z+approach)continue;
@@ -635,7 +684,7 @@ struct Game {
                 }
                 if(diff.x*diff.x+diff.y*diff.y>1.21f)continue;
                 if(g.kind==FIGHTER||g.kind==TURRET){
-                    g.fighter.hull=shot.missile?0:g.fighter.hull-1;
+                    g.fighter.hull=std::max(0,g.fighter.hull-(shot.missile?5:1));
                     if(g.fighter.hull>0){
                         shot.p.z=120;hitMarker=.09f;
                         burst(p,gold,8);
@@ -679,7 +728,10 @@ struct Game {
         dist+=dz;
         maneuver(dt,steer,jump,dive,dodge,demo);
         effects(dt,dz);
-        if(!demo)weapons(dt,dz,fire,missile);
+        if(!demo){
+            updateFighter(dt);
+            weapons(dt,dz,fire,missile);
+        }
         collect(dz,dt,demo);
         for(auto& g:course){
             g.z-=dz;

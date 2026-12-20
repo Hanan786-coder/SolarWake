@@ -3,12 +3,16 @@ enum Hazard {OPEN,LASER,WAVE,VORTEX,FREIGHT,MINE,BRIDGE,ELECTRIC,ROCK,DRONE,
              TORNADO,BLADE,SPLIT,BREACH,WALL,MISSILE,RAMP,SECRET,BARRIER,FIGHTER,TURRET};
 enum Power {MAGNET,SHIELD,TURBO,FREEZE,GHOST,DOUBLE_SCORE,PILOT,EMP,POWER_COUNT};
 struct Pickup {float x,y,z;bool live=true;};
+struct FighterBullet {
+    V position,velocity;
+    float remaining;
+};
 struct Interceptor {
-    float approach=0,progress=0;
-    int hull=4;
-    V position,aim,origin;
+    int hull=4,capacity=4;
+    V position,aim;
+    float age=0,volley=.86f;
     bool fired=false,resolved=false;
-    static constexpr float lock=.48f,launch=.62f,impact=.82f;
+    static constexpr float warning=.46f;
 };
 struct Gate {
     static constexpr float pulseLaunch=36.f,pulseImpact=21.f;

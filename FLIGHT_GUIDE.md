@@ -31,9 +31,11 @@ Destroying a drone, mine, missile or barrier earns 200 points times your multipl
 
 ### Enemy fighters
 
-The first red fighter banks in after the third gate in Campaign 1, Endless and Zen. Four cannon hits or one missile bring it down for 500 points times your multiplier. The four bars above its brackets show the remaining hull.
+The first red fighter banks in after the third gate in Campaign 1, Endless and Zen. It keeps strafing after you pass the gate and stays until you destroy it. Only one fighter attacks at a time. If a boss arena interrupts the chase, it resumes when you return to the course.
 
-When INCOMING appears, the fighter has picked your current position. Move sideways, climb or dive and hold clear until the countdown ends. You can also press Shift at SHIFT NOW to roll through the burst. Once fired, the shots keep coming even if you destroy the fighter. Return to the gate after the attack.
+The bars above the targeting brackets show remaining hull. Fighters have 8 points on Beginner and Intermediate, 9 on Advanced and Expert, and 10 on Insane and Nightmare. Each cannon round deals 1 damage and each missile deals 5. A kill earns 500 points times your multiplier.
+
+**SPREAD** counts down to impact. The fighter marks your position, then fires three glowing rounds in a fan. Slip between them, climb, dive or roll just before impact. Bullets already fired stay dangerous after a kill. Higher difficulties shorten the gap between volleys.
 
 After a hull hit or a shield absorption, the jet blinks for two seconds of flight time. You can keep steering and firing without taking another hit. Pausing freezes the timer.
 

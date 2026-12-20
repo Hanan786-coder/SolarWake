@@ -263,7 +263,7 @@ void testBarrier(){
 void setupFighter(Game& run){
     run.reset(PLAY,47);
     auto& g=run.course.front();
-    g.kind=FIGHTER;g.x=0;g.fighter.approach=g.z=90;
+    g.kind=FIGHTER;g.x=0;g.z=90;
     for(size_t i=1;i<run.course.size();i++)run.course[i].z+=160;
     run.pickups.clear();
 }
@@ -271,30 +271,48 @@ void testFighter(){
     opt=Options();opt.volume=0;
     Game run;run.reset(PLAY,47);
     assert(run.course.size()>3&&run.course[3].kind==FIGHTER);
-    for(int tactic=0;tactic<4;++tactic){
-        setupFighter(run);
-        for(int i=0;i<380;i++){
-            auto& f=run.course.front().fighter;
-            bool firing=!run.course.front().destroyed;
-            run.tick(1.f/120,0,false,tactic==1&&f.fired,false,false,firing&&tactic==2,firing&&tactic==3);
-        }
-        auto& g=run.course.front();
-        assert(run.hull==run.maxHull()-(tactic==0));
-        assert(g.destroyed==(tactic>=2));
-        assert(g.fighter.fired==(tactic<2));
-        assert(run.score==(tactic>=2?500:tactic==1?150:0));
-    }
-    // Firing after the enemy has launched does not erase its burst.
+    constexpr float dt=1.f/120;
+    setupFighter(run);
+    for(int i=0;i<130;i++)run.tick(dt,0,false);
+    assert(run.fighting()&&run.bullets.size()==3&&run.rival.fighter.hull==8);
+    float time=run.incoming();
+    run.mode=PAUSED;run.tick(1,0,false);run.mode=PLAY;
+    assert(run.incoming()==time);
+    for(int i=0;i<130;i++)run.tick(dt,0,false);
+    assert(run.hull==run.maxHull()-1&&run.bullets.empty());
+    for(int i=0;i<320;i++)run.tick(dt,0,false);
+    assert(run.course.front().id!=run.rival.id&&run.lockOn()==&run.rival);
+    assert(run.hull==run.maxHull()-2);
+    for(int i=0;i<300&&run.fighting();i++)run.tick(dt,0,false,false,false,false,true,true);
+    assert(run.rival.destroyed&&run.rival.fighter.hull==0);
     for(bool roll:{false,true}){
         setupFighter(run);
-        for(int i=0;i<380;i++){
-            auto& f=run.course.front().fighter;
-            bool dodge=roll&&std::strcmp(run.hint(),"SHIFT NOW")==0;
-            run.tick(1.f/120,0,false,false,false,dodge,false,f.fired);
+        for(int i=0;i<310;i++){
+            bool dodge=roll&&run.incoming()>0&&run.incoming()<.25f;
+            run.tick(dt,0,false,false,false,dodge,i>110,i==111);
+            if(i==155)assert(run.rival.destroyed&&run.bullets.size()==3);
         }
-        assert(run.course.front().destroyed&&run.course.front().fighter.resolved);
-        assert(run.hull==run.maxHull()-(roll?0:1));
+        assert(run.score==(roll?750:500)&&run.hull==run.maxHull()-(roll?0:1));
     }
+    // Moving one lane into a side round is unsafe, but the gaps and sky are clear.
+    for(float offset:{-3.1f,-1.55f,1.55f,3.1f}){
+        setupFighter(run);
+        for(int i=0;i<120;i++)run.tick(dt,0,false);
+        run.x=offset;
+        for(int i=0;i<100;i++)run.tick(dt,0,false);
+        assert(run.hull==run.maxHull()-(std::fabs(offset)>2));
+    }
+    setupFighter(run);
+    for(int i=0;i<220;i++)run.tick(dt,0,false,i>120);
+    assert(run.hull==run.maxHull());
+    setupFighter(run);
+    for(int i=0;i<145;i++)run.tick(dt,0,false,false,false,false,false,i==100);
+    assert(run.fighting()&&run.rival.fighter.hull==3);
+    run.enterArena(0);run.tick(dt,0,false);
+    run.leaveArena(true);
+    assert(run.fighting()&&run.rival.fighter.hull==3);
+    run.reset(PLAY,47);
+    assert(!run.fighting()&&run.bullets.empty());
 }
 
 void setupTurret(Game& run){
@@ -456,8 +474,8 @@ void renderCheck(bool capture){
     setupFighter(game);
     for(int i=1;i<=310;i++){
         game.tick(1.f/120,0,false);
-        if(i==130)frame(48);
-        if(i==230)frame(49);
+        if(i==85)frame(48);
+        if(i==163)frame(49);
         if(i==310)frame(50);
     }
     for(int i=0;i<9;i++){

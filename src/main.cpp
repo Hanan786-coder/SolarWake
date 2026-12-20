@@ -906,10 +906,12 @@ void gunsight(V eye,float lens,float edge){
         V t=project(target.x,target.y);
         float size=clamp(scale*(lock->kind==FIGHTER?2.22f:1.65f),.028f,.102f);
         if(lock->kind==FIGHTER||lock->kind==TURRET){
-            for(int i=0;i<4;i++){
-                float x=t.x+(i-2)*.021f;
-                rect(x,t.y+size+.008f,x+.019f,t.y+size+.015f,dark);
-                if(i<lock->fighter.hull)rect(x,t.y+size+.009f,x+.019f,t.y+size+.014f,pink);
+            int count=lock->fighter.capacity;
+            float step=low(.021f,.15f/count);
+            for(int i=0;i<count;i++){
+                float x=t.x+(i-count*.5f)*step;
+                rect(x,t.y+size+.008f,x+step-.002f,t.y+size+.015f,dark);
+                if(i<lock->fighter.hull)rect(x,t.y+size+.009f,x+step-.002f,t.y+size+.014f,pink);
             }
         }
         for(int i:{-1,1})for(int j:{-1,1}){
@@ -1032,19 +1034,19 @@ void drawInterface(V eye,float lens){
     if(next&&next->kind==TURRET&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
         rect(-.22f,.704f,.22f,.756f,dark,.88f);
         label(next->locked?"CLIMB OR DIVE":"SEA TURRET",0,.724f,.017f,next->locked?coral:cream);
-    }else if(next&&next->kind==FIGHTER&&!next->fighter.resolved&&(!next->disabled||next->fighter.fired)){
+    }else if(g.incoming()>0||(g.fighting()&&g.rival.locked)){
         rect(-.22f,.704f,.22f,.756f,dark,.88f);
-        if(next->locked){
-            auto& f=next->fighter;
-            float left=high(0,f.impact-f.progress)*f.approach/g.speed;
-            std::snprintf(buf,sizeof buf,"INCOMING   %.1f S",left);
-            label(buf,0,.724f,.017f,coral);
-            float width=.22f*clamp((f.impact-f.progress)/(f.impact-f.lock),0,1);
-            rect(-width,.704f,width,.709f,coral);
-        }else label("ENEMY FIGHTER",0,.724f,.017f,cream);
+        float left=g.incoming()>0?g.incoming():g.rival.fighter.volley+g.bulletTime();
+        std::snprintf(buf,sizeof buf,"SPREAD   %.1f S",left);
+        label(buf,0,.724f,.017f,coral);
+        float width=.22f*clamp(left/(Interceptor::warning+g.bulletTime()),0,1);
+        rect(-width,.704f,width,.709f,coral);
     }else if(next&&next->kind==BARRIER&&!next->disabled){
         rect(-.22f,.709f,.22f,.756f,dark,.88f);
         label(touchControls?"BARRIER   HOLD FIRE":"BREAK BARRIER   HOLD J",0,.724f,.017f,cream);
+    }else if(g.fighting()&&g.notice<=0){
+        rect(-.22f,.704f,.22f,.756f,dark,.88f);
+        label("ENEMY FIGHTER",0,.724f,.017f,cream);
     }else if(g.notice>0) {
         V col=g.flash>0?cream:g.hit>0?coral:white;
         float y=.721f+.045f*(.75f-g.notice);
